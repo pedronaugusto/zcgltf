@@ -192,10 +192,8 @@ has the detail.
 | macOS | aarch64 | x86_64 |
 | Windows | x86_64, both the gnu and the MSVC ABI | aarch64 gnu |
 
-Every job in that matrix passed on the run the badge above points at,
-including the Windows runner and the MSVC arm of the ABI drift proof.
-Compiling proves the sources and the build graph are portable; only an
-executed configuration proves behaviour, which is why they are separate jobs.
+Every job in that matrix passed on [run
+`34780059981`](https://github.com/pedronaugusto/zcgltf/actions/runs/34780059981).
 
 ## Testing
 
