@@ -243,7 +243,7 @@ release should run both here.
 | **49** | structs mirrored field-by-field (`src/c/types.zig`) |
 | **17** | enums mirrored enumerator-by-enumerator |
 | **15** | Zig tests `zig build test` executes |
-| **2328** | Zig source lines (`src/`) |
+| **2332** | Zig source lines (`src/`) |
 | **19** | deliberate drifts `ci/check-abi-drift.sh` must refuse |
 | **23** | steps `ci/run.sh` runs |
 | **7** | further targets `ci/run.sh` cross-compiles |

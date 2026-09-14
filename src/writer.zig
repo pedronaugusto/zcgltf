@@ -10,8 +10,12 @@ const c = @import("c.zig");
 const t = c.types;
 const document = @import("document.zig");
 
-/// Writes the document to `path` through `options.file`; `options.type =
-/// .glb` emits JSON and `buffers[0]`'s bin chunk in one container.
+/// Writes the document to `path`; `options.type = .glb` emits JSON and
+/// `buffers[0]`'s bin chunk in one container. Upstream allocates the
+/// serialization buffer with `malloc` and opens the file with `fopen`
+/// (`cgltf_write.h:1248`, `cgltf_write.h:1253`): `options.memory` and
+/// `options.file` do not reach it. `writeAlloc` serializes through a Zig
+/// allocator.
 pub fn writeFile(options: *const t.Options, path: [:0]const u8, data: *const t.Data) document.Error!void {
     try document.check(c.write.cgltf_write_file(options, path.ptr, data));
 }
