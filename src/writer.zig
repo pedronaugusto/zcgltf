@@ -49,7 +49,7 @@ test writeAlloc {
     try std.testing.expect(std.mem.startsWith(u8, json, "{"));
 
     // Round trip: the writer's output parses back to the same shape.
-    const reparsed = try document.parse(&options, json);
+    const reparsed = try document.parse(&options, .init(json));
     defer document.free(reparsed);
     try document.validate(reparsed);
     try std.testing.expectEqual(data.accessors_count, reparsed.accessors_count);

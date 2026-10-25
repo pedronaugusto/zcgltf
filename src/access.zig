@@ -2,6 +2,7 @@
 //! accessors — with slices in and out instead of pointer/length pairs.
 
 const std = @import("std");
+const aegis = @import("aegis");
 const c = @import("c.zig");
 const t = c.types;
 
@@ -21,8 +22,15 @@ pub fn nodeTransformWorld(node: *const t.Node) [16]f32 {
 }
 
 /// The view's bytes: `view.data` when an extension decoded it, else
-/// `buffer.data + offset`. Null until the backing buffer is loaded.
+/// `buffer.data + offset`. Null until the backing buffer is loaded, and null
+/// when the view runs past its buffer: parsing does not check that, only
+/// `validate` does, and upstream's pointer arithmetic trusts it.
 pub fn bufferViewData(view: *const t.BufferView) ?[]const u8 {
+    if (view.data == null) {
+        const buffer = view.buffer orelse return null;
+        const end = aegis.int.Checked(usize).init(view.offset).add(view.size) catch return null;
+        aegis.bounded.Limit(usize).init(buffer.size).check(end.raw()) catch return null;
+    }
     const ptr = c.access.cgltf_buffer_view_data(view) orelse return null;
     return ptr[0..view.size];
 }
@@ -95,10 +103,12 @@ pub fn unpackIndicesCount(accessor: *const t.Accessor) usize {
 }
 
 /// Unpacks single-component values into `out` (`T` one of u8/u16/u32/u64);
-/// returns the written prefix. Values wider than `T` are truncated —
-/// upstream's contract, so pick `T` from the accessor's component type.
+/// returns the written prefix. Upstream writes nothing when `T` is narrower
+/// than the accessor's component type (cgltf.h:2652), so the prefix is empty
+/// then: pick `T` from the accessor's component type.
 pub fn unpackIndices(accessor: *const t.Accessor, comptime T: type, out: []T) []T {
-    comptime std.debug.assert(T == u8 or T == u16 or T == u32 or T == u64);
+    if (T != u8 and T != u16 and T != u32 and T != u64)
+        @compileError("unpackIndices writes u8, u16, u32 or u64, not " ++ @typeName(T));
     const n = c.access.cgltf_accessor_unpack_indices(accessor, out.ptr, @sizeOf(T), out.len);
     return out[0..n];
 }

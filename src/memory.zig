@@ -10,6 +10,7 @@
 //! adapter is per-call and two documents can use two allocators.
 
 const std = @import("std");
+const aegis = @import("aegis");
 const t = @import("c.zig").types;
 
 /// A `MemoryOptions` backed by `allocator`. The POINTER is captured as
@@ -33,8 +34,9 @@ comptime {
 }
 
 fn zigAlloc(user: ?*anyopaque, size: t.Size) callconv(.c) ?*anyopaque {
-    const allocator: *const std.mem.Allocator = @ptrCast(@alignCast(user.?)); // safe: memoryOptions stored a *const std.mem.Allocator here
-    const total = std.math.add(usize, size, header_size) catch return null;
+    const allocator: *const std.mem.Allocator = @ptrCast(@alignCast(user orelse // safe: memoryOptions stored a *const std.mem.Allocator here
+        aegis.assert.never("memoryOptions installs its allocator beside the hooks")));
+    const total = (aegis.int.Checked(usize).init(size).add(header_size) catch return null).raw();
     const memory = allocator.alignedAlloc(u8, alignment, total) catch return null;
     @as(*usize, @ptrCast(memory.ptr)).* = total; // safe: the block is 16-aligned and starts with the header
     return memory.ptr + header_size;
@@ -42,7 +44,8 @@ fn zigAlloc(user: ?*anyopaque, size: t.Size) callconv(.c) ?*anyopaque {
 
 fn zigFree(user: ?*anyopaque, ptr: ?*anyopaque) callconv(.c) void {
     const p = ptr orelse return;
-    const allocator: *const std.mem.Allocator = @ptrCast(@alignCast(user.?)); // safe: memoryOptions stored a *const std.mem.Allocator here
+    const allocator: *const std.mem.Allocator = @ptrCast(@alignCast(user orelse // safe: memoryOptions stored a *const std.mem.Allocator here
+        aegis.assert.never("memoryOptions installs its allocator beside the hooks")));
     const base: [*]align(alignment.toByteUnits()) u8 = @alignCast(@as([*]u8, @ptrCast(p)) - header_size); // safe: zigAlloc handed out the 16-aligned base plus the header
     const total = @as(*const usize, @ptrCast(base)).*; // safe: zigAlloc wrote the total there
     allocator.free(base[0..total]);

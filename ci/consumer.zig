@@ -9,7 +9,7 @@ const gltf_json =
 pub fn main() !void {
     var options = std.mem.zeroes(zcgltf.Options);
     options.memory = zcgltf.memoryOptions(&std.heap.page_allocator);
-    const data = try zcgltf.parse(&options, gltf_json);
+    const data = try zcgltf.parse(&options, .init(gltf_json));
     defer zcgltf.free(data);
     try zcgltf.validate(data);
 }

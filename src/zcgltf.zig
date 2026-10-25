@@ -109,6 +109,7 @@ pub const Data = c.types.Data;
 
 // Document lifecycle.
 pub const Error = document_area.Error;
+pub const Input = document_area.Input;
 pub const check = document_area.check;
 pub const parse = document_area.parse;
 pub const parseFile = document_area.parseFile;
@@ -136,12 +137,17 @@ pub const unpackIndicesCount = access_area.unpackIndicesCount;
 pub const unpackIndices = access_area.unpackIndices;
 
 // Object-to-index lookup.
+pub const Index = indices_area.Index;
+pub const IndexError = indices_area.IndexError;
 pub const indexOf = indices_area.indexOf;
 pub const animationIndexOf = indices_area.animationIndexOf;
 
 // Allocation and file I/O adapters.
 pub const memoryOptions = memory_area.memoryOptions;
 pub const freeThrough = memory_area.freeThrough;
+pub const FileReader = file_area.FileReader;
+pub const Refusals = file_area.Refusals;
+pub const Refusal = file_area.Refusal;
 pub const fileOptions = file_area.fileOptions;
 
 // The writer.

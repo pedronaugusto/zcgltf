@@ -46,7 +46,10 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("src/zcgltf.zig"),
         .target = target,
         .optimize = optimize,
-        .imports = &.{.{ .name = "zcgltf_options", .module = optionsModule(b, sanitize_c) }},
+        .imports = &.{
+            .{ .name = "zcgltf_options", .module = optionsModule(b, sanitize_c) },
+            .{ .name = "aegis", .module = b.dependency("aegis", .{ .target = target, .optimize = optimize }).module("aegis") },
+        },
     });
     module.linkLibrary(lib);
 }
@@ -91,7 +94,11 @@ pub fn dev(b: *std.Build, tools: type) void {
                 .root_source_file = p.path("src/tests.zig"),
                 .target = target,
                 .optimize = optimize,
-                .imports = &.{.{ .name = "zcgltf_options", .module = optionsModule(b, sanitize_c) }},
+                .imports = &.{
+                    .{ .name = "zcgltf_options", .module = optionsModule(b, sanitize_c) },
+                    .{ .name = "aegis", .module = p.dependency("aegis", .{ .target = target, .optimize = optimize }).module("aegis") },
+                    .{ .name = "shakedown", .module = b.dependency("shakedown", .{ .target = target, .optimize = optimize }).module("shakedown") },
+                },
             }),
         });
         tests.root_module.linkLibrary(library);
@@ -159,8 +166,13 @@ pub fn dev(b: *std.Build, tools: type) void {
 
     for (checks) |c| _ = preflight.addCheck(b, p, c.name, c.source);
     preflight.addCi(b, p, .{ .tests = test_step });
-    // The build a consumer gets: the module and the library, fetching nothing.
-    preflight.addConsumerCheck(b, p, .{ .package = "zcgltf", .program = p.path("ci/consumer.zig") });
+    // The build a consumer gets: the module, the library and aegis, fetching
+    // nothing.
+    preflight.addConsumerCheck(b, p, .{
+        .package = "zcgltf",
+        .program = p.path("ci/consumer.zig"),
+        .packages = &.{p.dependency("aegis", .{})},
+    });
 }
 
 /// Every example, listed rather than globbed: a build graph that scans a

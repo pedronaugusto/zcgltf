@@ -7,6 +7,38 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 
 ## [Unreleased]
 
+### Breaking
+
+- `parse` takes an `Input`, the document's bytes marked untrusted
+  (`aegis.input.Untrusted([]const u8)`): `parse(&options, .init(bytes))`.
+- `indexOf` and `animationIndexOf` return `IndexError!Index(T)`, a position
+  branded with its object's type, so a mesh's index is not a node's. An
+  object the document does not hold is refused as `error.ForeignObject`
+  before the C helper runs; upstream's check is an `assert` that `NDEBUG`
+  compiles out, after which it returned a garbage index.
+- `fileOptions` takes a `*FileReader`: the `std.Io` it reads through, a
+  `Limit` on the bytes one read may allocate, and `refusals`, which says why
+  reads were refused, since cgltf reports every failed read as `io_error`.
+
+### Added
+
+- `Input`, `Index`, `IndexError`, `FileReader`, `Refusals` and `Refusal`.
+- zcgltf depends on aegis, whose runtime is `std` only.
+
+### Fixed
+
+- A document's buffer sizes are untrusted, and both readers allocated them
+  before reading. The Zig reader now refuses a read larger than the file, or
+  over its limit, before allocating. `loadBuffers` and `loadBufferBase64`
+  refuse a base64 data URI claiming more bytes than it encodes before
+  upstream allocates the claim (cgltf.h:1514, 1325).
+- `bufferViewData` returned a slice running past its buffer for a view that
+  does, in a document not yet validated; it returns null.
+- An unwrap after a call upstream promises fills its result was undefined
+  behaviour in ReleaseFast if the promise broke; it stops in every build.
+- `unpackIndices`' doc said values wider than `T` are truncated. Upstream
+  writes nothing then (cgltf.h:2652), which the doc now says.
+
 ### Changed
 
 - Builds on Zig 0.17.0, which `build.zig.zon` now requires. The ABI

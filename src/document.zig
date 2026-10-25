@@ -2,8 +2,13 @@
 //! `cgltf_result` folded into a Zig error set.
 
 const std = @import("std");
+const aegis = @import("aegis");
 const c = @import("c.zig");
 const t = c.types;
+
+/// The bytes of a glTF or GLB document from outside the program. `parse` is
+/// the only way they reach cgltf.
+pub const Input = aegis.input.Untrusted([]const u8);
 
 /// `Result` minus `success`, one error per failure enumerator.
 pub const Error = error{
@@ -40,38 +45,64 @@ pub fn check(result: t.Result) Error!void {
 }
 
 /// Parses an in-memory glTF or GLB (`options.type = .invalid` auto-detects).
-/// The document keeps pointers INTO `bytes`, which must outlive it; free
-/// with `free`.
-pub fn parse(options: *const t.Options, bytes: []const u8) Error!*t.Data {
+/// The document keeps pointers INTO the input's bytes, which must outlive it;
+/// free with `free`.
+pub fn parse(options: *const t.Options, input: Input) Error!*t.Data {
+    return input.parse(options, parseBytes);
+}
+
+fn parseBytes(options: *const t.Options, bytes: []const u8) Error!*t.Data {
     var out: ?*t.Data = null;
     try check(c.document.cgltf_parse(options, bytes.ptr, bytes.len, &out));
-    return out.?;
+    return out orelse aegis.assert.never("cgltf_parse succeeded without a document");
 }
 
 /// Reads and parses a file through `options.file` — fopen/fread when null;
-/// `file.fileOptions()` swaps in the Zig-backed reader.
+/// `file.fileOptions()` swaps in the Zig-backed reader. The file's contents
+/// are as untrusted as `parse`'s input and reach the same parser.
 pub fn parseFile(options: *const t.Options, path: [:0]const u8) Error!*t.Data {
     var out: ?*t.Data = null;
     try check(c.document.cgltf_parse_file(options, path.ptr, &out));
-    return out.?;
+    return out orelse aegis.assert.never("cgltf_parse_file succeeded without a document");
 }
 
 /// Resolves every buffer: GLB bin chunk, base64 data URIs, and files
-/// relative to `gltf_path` (null forbids file URIs). Fills each
-/// `Buffer.data`.
+/// relative to `gltf_path` (null forbids file URIs), filling `Buffer.data`.
+/// Upstream allocates a data URI's buffer at the size the document claims
+/// before decoding it (cgltf.h:1514, 1325); a claim the URI cannot encode is
+/// refused first, as the `IoError` upstream returns after allocating.
 pub fn loadBuffers(options: *const t.Options, data: *t.Data, gltf_path: ?[:0]const u8) Error!void {
+    const buffers: []const t.Buffer = if (data.buffers) |many| many[0..data.buffers_count] else &.{};
+    for (buffers) |*buffer| try claimFits(buffer);
     try check(c.document.cgltf_load_buffers(options, data, if (gltf_path) |p| p.ptr else null));
 }
 
-/// Decodes base64 into `size` bytes allocated through `options.memory`; the
-/// caller owns the result and MUST release it with
-/// `memory.freeThrough(&options.memory, buf.ptr)`. Freeing it with a
-/// `std.mem.Allocator` directly is wrong even when the options came from
-/// `memoryOptions`: that adapter returns a pointer past its own header.
+/// Whether a buffer's base64 data URI can hold the `byteLength` it claims.
+fn claimFits(buffer: *const t.Buffer) Error!void {
+    if (buffer.data != null) return;
+    const uri = std.mem.span(buffer.uri orelse return);
+    if (!std.mem.startsWith(u8, uri, "data:")) return;
+    const comma = std.mem.findScalar(u8, uri, ',') orelse return;
+    if (!std.mem.endsWith(u8, uri[0..comma], ";base64")) return;
+    base64Capacity(uri.len - comma - 1).check(buffer.size) catch return error.IoError;
+}
+
+/// Decodes base64 into `size` bytes allocated through `options.memory`,
+/// refusing a `size` the text cannot encode as `IoError` before allocating.
+/// The caller owns the result and MUST release it with
+/// `memory.freeThrough(&options.memory, buf.ptr)`, never with the
+/// `std.mem.Allocator`: `memoryOptions` returns a pointer past its header.
 pub fn loadBufferBase64(options: *const t.Options, size: usize, base64: [:0]const u8) Error![]u8 {
+    base64Capacity(base64.len).check(size) catch return error.IoError;
     var out: ?*anyopaque = null;
     try check(c.document.cgltf_load_buffer_base64(options, size, base64.ptr, &out));
-    return @as([*]u8, @ptrCast(out.?))[0..size]; // safe: cgltf returns a block of exactly `size` bytes
+    const block = out orelse aegis.assert.never("cgltf_load_buffer_base64 succeeded without a block");
+    return @as([*]u8, @ptrCast(block))[0..size]; // safe: cgltf returns a block of exactly `size` bytes
+}
+
+/// The most bytes `len` base64 characters encode: six bits each.
+fn base64Capacity(len: usize) aegis.bounded.Limit(usize) {
+    return .init(len / 4 * 3 + len % 4 * 3 / 4);
 }
 
 /// Decodes JSON escape sequences in place and returns the decoded prefix
@@ -109,7 +140,7 @@ test parse {
     defer std.testing.allocator.free(bytes);
 
     var options = std.mem.zeroes(t.Options);
-    const data = try parse(&options, bytes);
+    const data = try parse(&options, .init(bytes));
     defer free(data);
     try loadBuffers(&options, data, test_asset_path);
     try validate(data);
@@ -124,8 +155,8 @@ test "parse failures map to the error set" {
     var options = std.mem.zeroes(t.Options);
     // Auto-detection treats anything without the GLB magic as JSON text, so
     // non-glTF prose fails as JSON rather than as an unknown format.
-    try std.testing.expectError(error.InvalidJson, parse(&options, "not gltf at all"));
-    try std.testing.expectError(error.DataTooShort, parse(&options, ""));
+    try std.testing.expectError(error.InvalidJson, parse(&options, .init("not gltf at all")));
+    try std.testing.expectError(error.DataTooShort, parse(&options, .init("")));
     try std.testing.expectError(error.FileNotFound, parseFile(&options, "tests/data/no_such_file.gltf"));
 }
 
@@ -134,4 +165,42 @@ test decodeString {
     try std.testing.expectEqualStrings("a\nb", decodeString(buf[0..4 :0]));
     var uri = "a%20b".*;
     try std.testing.expectEqualStrings("a b", decodeUri(uri[0..5 :0]));
+}
+
+test loadBufferBase64 {
+    var options = std.mem.zeroes(t.Options);
+    // Eight characters carry 48 bits: six bytes, and not a seventh.
+    for ([_][2]usize{ .{ 8, 6 }, .{ 2, 1 }, .{ 3, 2 }, .{ 0, 0 } }) |pair| {
+        try std.testing.expect(!base64Capacity(pair[0]).exceeds(pair[1]));
+        try std.testing.expect(base64Capacity(pair[0]).exceeds(pair[1] + 1));
+    }
+    try std.testing.expectError(error.IoError, loadBufferBase64(&options, 7, "emNnbHRm"));
+    try std.testing.expectError(error.IoError, loadBufferBase64(&options, std.math.maxInt(usize), "emNnbHRm"));
+    const decoded = try loadBufferBase64(&options, 6, "emNnbHRm");
+    defer @import("memory.zig").freeThrough(&options.memory, decoded.ptr);
+    try std.testing.expectEqualStrings("zcgltf", decoded);
+}
+
+test "a data URI claiming more than it encodes is refused before the claim is allocated" {
+    var counting: @import("shakedown").alloc.Counting = .init(std.testing.allocator);
+    const gpa = counting.allocator();
+    var options = std.mem.zeroes(t.Options);
+    options.memory = @import("memory.zig").memoryOptions(&gpa);
+    const claims = [_]struct { json: []const u8, loads: bool }{
+        .{ .json = "{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"byteLength\":6,\"uri\":\"data:application/octet-stream;base64,emNnbHRm\"}]}", .loads = true },
+        .{ .json = "{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"byteLength\":7,\"uri\":\"data:application/octet-stream;base64,emNnbHRm\"}]}", .loads = false },
+        .{ .json = "{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"byteLength\":1099511627776,\"uri\":\"data:application/octet-stream;base64,emNnbHRm\"}]}", .loads = false },
+    };
+    for (claims) |claim| {
+        const data = try parse(&options, .init(claim.json));
+        defer free(data);
+        const before = counting.total_bytes;
+        if (claim.loads) {
+            try loadBuffers(&options, data, null);
+            try std.testing.expectEqualStrings("zcgltf", @as([*]const u8, @ptrCast(data.buffers.?[0].data.?))[0..6]); // safe: the buffer was loaded 6 bytes long
+        } else {
+            try std.testing.expectError(error.IoError, loadBuffers(&options, data, null));
+            try std.testing.expectEqual(before, counting.total_bytes);
+        }
+    }
 }

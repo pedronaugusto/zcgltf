@@ -1,24 +1,58 @@
 //! Idiomatic layer: a `FileOptions` whose reader is `std.Io` instead of
 //! fopen/fread. That closes both portability holes in upstream's default
-//! reader on Windows (documented in UPSTREAM.md): paths beyond the ANSI
+//! reader on Windows (documented in docs/design.md): paths beyond the ANSI
 //! code page (std converts WTF-8 to UTF-16 for the OS call, fopen does
 //! not), and files over 2 GiB on non-MSVC toolchains (upstream sizes them
 //! through long-returning ftell; std sizes are 64-bit everywhere).
 
 const std = @import("std");
+const aegis = @import("aegis");
 const t = @import("c.zig").types;
 
-/// A `FileOptions` backed by `io`. The POINTER is captured as `user_data`,
-/// so it must outlive every use — including the final `free` of any
-/// document parsed with these options. Relative paths resolve against the
-/// current working directory, exactly like the fopen default; allocation
+/// What the Zig-backed reader reads through, and the most it may read. A
+/// document names its buffers' files and sizes, so a read's size is as
+/// untrusted as the document: one over `limit`, or past the file's end, is
+/// refused before it allocates. cgltf reports every failed read as
+/// `io_error`, so why the reader refused is kept in `refusals`.
+pub const FileReader = struct {
+    io: std.Io,
+    limit: aegis.bounded.Limit(usize),
+    refusals: Refusals = .{},
+};
+
+/// The reads a `FileReader` refused, oldest first.
+pub const Refusals = aegis.err.Context(Refusal, 4);
+
+/// One refused read.
+pub const Refusal = struct {
+    pub const aegis_public_frame = true;
+    reason: Reason,
+    /// The bytes the read asked for, or the file held.
+    bytes: u64,
+
+    pub const Reason = enum(u8) {
+        /// No file at the path.
+        not_found,
+        /// The file would not open, size or read.
+        unreadable,
+        /// More than the reader's limit.
+        over_limit,
+        /// More than the file holds, or the file ended early.
+        short,
+    };
+};
+
+/// A `FileOptions` backed by `reader`. The POINTER is captured as
+/// `user_data`, so it must outlive every use, including the final `free` of
+/// any document parsed with these options. Relative paths resolve against
+/// the current working directory, exactly like the fopen default; allocation
 /// still goes through the `MemoryOptions` alongside, so a document parsed
 /// with this reader frees normally.
-pub fn fileOptions(io: *const std.Io) t.FileOptions {
+pub fn fileOptions(reader: *FileReader) t.FileOptions {
     return .{
         .read = zigRead,
         .release = zigRelease,
-        .user_data = @ptrCast(@constCast(io)), // safe: zigRead casts it back to *const std.Io and never writes through it
+        .user_data = reader,
     };
 }
 
@@ -36,43 +70,49 @@ fn zigRead(
     size: *t.Size,
     data: *?*anyopaque,
 ) callconv(.c) t.Result {
-    const io: *const std.Io = @ptrCast(@alignCast(file_opts.user_data orelse // safe: fileOptions stored a *const std.Io here
+    const reader: *FileReader = @ptrCast(@alignCast(file_opts.user_data orelse // safe: fileOptions stored a *FileReader here
         return .invalid_options));
+    const io = reader.io;
 
-    const file = std.Io.Dir.cwd().openFile(io.*, std.mem.span(path), .{}) catch |err|
-        return switch (err) {
-            error.FileNotFound => .file_not_found,
-            else => .io_error,
-        };
-    defer file.close(io.*);
+    const file = std.Io.Dir.cwd().openFile(io, std.mem.span(path), .{}) catch |err| return switch (err) {
+        error.FileNotFound => refuse(reader, .not_found, 0, .file_not_found),
+        else => refuse(reader, .unreadable, 0, .io_error),
+    };
+    defer file.close(io);
 
-    // A caller-provided size is a cap (GLB knows its chunk sizes); zero
-    // means read the whole file — upstream's contract.
-    var want: usize = size.*;
-    if (want == 0) {
-        const stat = file.stat(io.*) catch return .io_error;
-        want = std.math.cast(usize, stat.size) orelse return .io_error;
-    }
+    const stat = file.stat(io) catch return refuse(reader, .unreadable, 0, .io_error);
+    const holds = aegis.int.cast(usize, stat.size) catch return refuse(reader, .over_limit, stat.size, .io_error);
+    // A caller-provided size is what the document says the file holds
+    // (a buffer's `byteLength`); zero means read the whole file, upstream's
+    // contract.
+    const want: usize = if (size.* == 0) holds else size.*;
+    if (want > holds) return refuse(reader, .short, want, .io_error);
+    reader.limit.check(want) catch return refuse(reader, .over_limit, want, .io_error);
 
     const buffer = allocThrough(memory, want) orelse return .out_of_memory;
     const bytes = @as([*]u8, @ptrCast(buffer))[0..want]; // safe: the block was allocated `want` bytes long
     var got: usize = 0;
     while (got < want) {
-        const n = file.readStreaming(io.*, &.{bytes[got..]}) catch {
+        const n = file.readStreaming(io, &.{bytes[got..]}) catch {
             freeThrough(memory, buffer);
-            return .io_error;
+            return refuse(reader, .unreadable, want, .io_error);
         };
         if (n == 0) break;
         got += n;
     }
     if (got != want) {
         freeThrough(memory, buffer);
-        return .io_error;
+        return refuse(reader, .short, got, .io_error);
     }
 
     size.* = want;
     data.* = buffer;
     return .success;
+}
+
+fn refuse(reader: *FileReader, reason: Refusal.Reason, bytes: u64, result: t.Result) t.Result {
+    reader.refusals.push(.{ .reason = reason, .bytes = bytes });
+    return result;
 }
 
 fn zigRelease(
@@ -85,13 +125,15 @@ fn zigRelease(
 
 const document = @import("document.zig");
 const memory_adapter = @import("memory.zig");
+const shakedown = @import("shakedown");
 
 test fileOptions {
     // The full Zig-backed stack: std.Io reads, std.testing.allocator
     // allocates (and fails the test on any leak).
     var options = std.mem.zeroes(t.Options);
     options.memory = memory_adapter.memoryOptions(&std.testing.allocator);
-    options.file = fileOptions(&std.testing.io);
+    var reader: FileReader = .{ .io = std.testing.io, .limit = .init(1 << 20) };
+    options.file = fileOptions(&reader);
 
     const path = "tests/data/triangle.gltf";
     const data = try document.parseFile(&options, path);
@@ -99,9 +141,64 @@ test fileOptions {
     try document.loadBuffers(&options, data, path);
     try document.validate(data);
     try std.testing.expectEqual(@as(usize, 1), data.meshes_count);
+    try std.testing.expectEqual(@as(usize, 0), reader.refusals.frames().len);
 
     try std.testing.expectError(
         error.FileNotFound,
         document.parseFile(&options, "tests/data/no_such_file.gltf"),
     );
+    try std.testing.expectEqual(@as(usize, 1), reader.refusals.frames().len);
+    try std.testing.expectEqual(Refusal.Reason.not_found, reader.refusals.frames()[0].reason);
+}
+
+/// A document whose one buffer is the file `payload.bin`, `length` bytes
+/// long by its own account.
+fn bufferDocument(dir: std.Io.Dir, length: usize) !void {
+    var text: [128]u8 = undefined;
+    const json = try std.mem.print(&text, "{{\"asset\":{{\"version\":\"2.0\"}},\"buffers\":[{{\"byteLength\":{d},\"uri\":\"payload.bin\"}}]}}", .{length});
+    try dir.writeFile(std.testing.io, .{ .sub_path = "doc.gltf", .data = json });
+}
+
+test "the reader refuses a read past the file's end, or over its limit, before allocating it" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const payload: [4096]u8 = @splat(7);
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "payload.bin", .data = &payload });
+    const path = try std.testing.allocator.printSentinel(".zig-cache/tmp/{s}/doc.gltf", .{tmp.sub_path}, 0);
+    defer std.testing.allocator.free(path);
+
+    var counting: shakedown.alloc.Counting = .init(std.testing.allocator);
+    const gpa = counting.allocator();
+    var options = std.mem.zeroes(t.Options);
+    options.memory = memory_adapter.memoryOptions(&gpa);
+    var reader: FileReader = .{ .io = std.testing.io, .limit = .init(1024) };
+    options.file = fileOptions(&reader);
+
+    const cases = [_]struct { length: usize, refused: ?Refusal.Reason }{
+        .{ .length = 1000, .refused = null },
+        // The document claims more than the file holds.
+        .{ .length = 1 << 40, .refused = .short },
+        // The file holds it, but it is more than the reader may read.
+        .{ .length = 4096, .refused = .over_limit },
+    };
+    for (cases) |case| {
+        reader.refusals.reset();
+        try bufferDocument(tmp.dir, case.length);
+        const data = try document.parseFile(&options, path);
+        defer document.free(data);
+        const before = counting.total_bytes;
+        const loaded = document.loadBuffers(&options, data, path);
+        const refused = case.refused orelse {
+            try loaded;
+            continue;
+        };
+        try std.testing.expectError(error.IoError, loaded);
+        const frames = reader.refusals.frames();
+        try std.testing.expectEqual(@as(usize, 1), frames.len);
+        try std.testing.expectEqual(refused, frames[0].reason);
+        try std.testing.expectEqual(@as(u64, case.length), frames[0].bytes);
+        // Refused before the claimed size was allocated: loading allocated
+        // only the joined path, never the buffer.
+        try std.testing.expect(counting.total_bytes - before < 1000);
+    }
 }
