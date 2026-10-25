@@ -139,10 +139,10 @@ has the same reads.
   `validate` refuses such an accessor as `InvalidGltf` before
   `cgltf_validate` runs. The spec puts no such rule on a sparse accessor's
   offsets (§5.3.2, §5.4.2), so those are not refused; the aligned-reads patch
-  makes reading them defined. §3.6.2.4's further rule, that a vertex
-  attribute's offset and stride be multiples of four, is given "for
-  performance and compatibility reasons", not for reading, and is not
-  enforced.
+  makes reading them defined. `validate` also refuses a vertex attribute,
+  of a primitive or of a morph target, whose elements do not each start on
+  a 4-byte boundary in its view, §3.6.2.4's other rule: its offset, and its
+  stride, the view's or the element's size when the view sets none.
 - **`unpackIndices` writes nothing when `T` is narrower than the accessor's
   component type** (`cgltf.h:2652`); it does not truncate.
 - **Some refused allocations are reported as `InvalidGltf`**: upstream's

@@ -125,8 +125,9 @@ pub fn validate(data: *t.Data) Error!void {
 }
 
 /// Refuses, as `InvalidGltf`, an accessor whose offset into its view or
-/// buffer, or whose view's stride, is not a multiple of its component size:
-/// glTF 2.0.1 §3.6.2.4 forbids it and cgltf_validate does not check it.
+/// buffer, or whose view's stride, is not a multiple of its component size,
+/// and a misaligned vertex attribute: glTF 2.0.1 §3.6.2.4 forbids both and
+/// cgltf_validate checks neither.
 fn checkAlignment(data: *const t.Data) Error!void {
     const accessors = if (data.accessors) |list| list[0..data.accessors_count] else &.{};
     for (accessors) |*accessor| {
@@ -136,6 +137,28 @@ fn checkAlignment(data: *const t.Data) Error!void {
         if (accessor.offset % size != 0) return error.InvalidGltf;
         const view = accessor.buffer_view orelse continue;
         if (view.offset % size != 0 or view.stride % size != 0) return error.InvalidGltf;
+    }
+    const meshes = if (data.meshes) |list| list[0..data.meshes_count] else &.{};
+    for (meshes) |*mesh| {
+        const primitives = if (mesh.primitives) |list| list[0..mesh.primitives_count] else &.{};
+        for (primitives) |*primitive| {
+            try checkVertexAttributes(primitive.attributes, primitive.attributes_count);
+            const targets = if (primitive.targets) |list| list[0..primitive.targets_count] else &.{};
+            for (targets) |*target| try checkVertexAttributes(target.attributes, target.attributes_count);
+        }
+    }
+}
+
+/// Refuses a vertex attribute whose elements do not each start on a 4-byte
+/// boundary in its view, which §3.6.2.4 also requires: its offset, and its
+/// stride (the view's, or the element's size when the view sets none).
+fn checkVertexAttributes(list: ?[*]t.Attribute, count: usize) Error!void {
+    const attributes = if (list) |many| many[0..count] else &.{};
+    for (attributes) |*attribute| {
+        const accessor = attribute.data orelse continue;
+        if (accessor.buffer_view == null) continue;
+        if (accessor.offset % 4 != 0) return error.InvalidGltf;
+        if (accessor.count > 1 and accessor.stride % 4 != 0) return error.InvalidGltf;
     }
 }
 
@@ -229,6 +252,27 @@ test "an accessor misaligned for its component type is refused before cgltf read
         .{ .json = "{\"asset\":{\"version\":\"2.0\"},\"accessors\":[{\"bufferView\":0,\"byteOffset\":1,\"componentType\":5123,\"count\":1,\"type\":\"SCALAR\"}],\"bufferViews\":[{\"buffer\":0,\"byteLength\":8}],\"buffers\":[{\"byteLength\":8}]}", .valid = false },
         .{ .json = "{\"asset\":{\"version\":\"2.0\"},\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":1,\"type\":\"SCALAR\"}],\"bufferViews\":[{\"buffer\":0,\"byteOffset\":2,\"byteLength\":4}],\"buffers\":[{\"byteLength\":8}]}", .valid = false },
         .{ .json = "{\"asset\":{\"version\":\"2.0\"},\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":1,\"type\":\"SCALAR\"}],\"bufferViews\":[{\"buffer\":0,\"byteLength\":8,\"byteStride\":6}],\"buffers\":[{\"byteLength\":8}]}", .valid = false },
+    };
+    for (documents) |document| {
+        const data = try parse(&options, .init(document.json));
+        defer free(data);
+        if (document.valid) try validate(data) else try std.testing.expectError(error.InvalidGltf, validate(data));
+    }
+}
+
+test "a vertex attribute whose elements are not 4-byte aligned is refused" {
+    var options = std.mem.zeroes(t.Options);
+    const head = "{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"byteLength\":12}],";
+    const color = "{\"bufferView\":0,\"componentType\":5121,\"normalized\":true,\"count\":2,\"type\":\"VEC3\"";
+    const documents = [_]struct { json: []const u8, valid: bool }{
+        // Three-byte colors, each element padded to four by the stride.
+        .{ .json = head ++ "\"meshes\":[{\"primitives\":[{\"attributes\":{\"COLOR_0\":0}}]}],\"accessors\":[" ++ color ++ "}],\"bufferViews\":[{\"buffer\":0,\"byteLength\":8,\"byteStride\":4}]}", .valid = true },
+        // The same, tightly packed: the second element starts at byte 3.
+        .{ .json = head ++ "\"meshes\":[{\"primitives\":[{\"attributes\":{\"COLOR_0\":0}}]}],\"accessors\":[" ++ color ++ "}],\"bufferViews\":[{\"buffer\":0,\"byteLength\":6}]}", .valid = false },
+        // Aligned for its u16 components, not to four.
+        .{ .json = head ++ "\"meshes\":[{\"primitives\":[{\"attributes\":{\"TEXCOORD_0\":0}}]}],\"accessors\":[{\"bufferView\":0,\"byteOffset\":2,\"componentType\":5123,\"normalized\":true,\"count\":1,\"type\":\"VEC2\"}],\"bufferViews\":[{\"buffer\":0,\"byteLength\":8}]}", .valid = false },
+        // A morph target's attribute two bytes into its view.
+        .{ .json = head ++ "\"meshes\":[{\"primitives\":[{\"attributes\":{\"COLOR_0\":0},\"targets\":[{\"COLOR_0\":1}]}]}],\"accessors\":[" ++ color ++ "}," ++ color ++ ",\"byteOffset\":2}],\"bufferViews\":[{\"buffer\":0,\"byteLength\":12,\"byteStride\":4}]}", .valid = false },
     };
     for (documents) |document| {
         const data = try parse(&options, .init(document.json));

@@ -21,7 +21,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   reads were refused, since cgltf reports every failed read as `io_error`.
 - `validate` refuses, as `InvalidGltf`, an accessor whose offset into its
   view or buffer, or whose view's stride, is not a multiple of its component
-  size, which glTF 2.0.1 §3.6.2.4 forbids and cgltf did not check.
+  size, and a vertex attribute whose elements do not each start on a 4-byte
+  boundary in its view; glTF 2.0.1 §3.6.2.4 forbids both and cgltf did not
+  check either.
 
 ### Added
 
