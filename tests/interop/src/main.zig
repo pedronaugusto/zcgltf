@@ -67,7 +67,7 @@ fn compressed(view: *const zcgltf.BufferView) []const u8 {
 }
 
 pub fn main() !void {
-    var gpa_state: std.heap.DebugAllocator(.{}) = .{};
+    var gpa_state: std.heap.SafeAllocator = .init(std.heap.page_allocator, .{});
     defer _ = gpa_state.deinit();
     const gpa = gpa_state.allocator();
 
@@ -102,7 +102,7 @@ pub fn main() !void {
     defer gpa.free(s64);
     _ = enc.encode(s64, encoded_s);
 
-    const json = try std.fmt.allocPrint(gpa, gltf_template, .{
+    const json = try gpa.print(gltf_template, .{
         encoded_v.len, encoded_i.len, encoded_s.len,
         encoded_v.len, v64,           encoded_i.len,
         i64_,          encoded_s.len, s64,

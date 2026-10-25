@@ -23,8 +23,9 @@ pub fn build(b: *std.Build) void {
     // literal of its own.
     const options_step = b.addOptions();
     options_step.addOption([]const u8, "version", @import("build.zig.zon").version);
-    inline for (std.meta.fields(@TypeOf(options))) |field| {
-        options_step.addOption(field.type, field.name, @field(options, field.name));
+    const options_info = @typeInfo(@TypeOf(options)).@"struct";
+    inline for (options_info.field_names, options_info.field_types) |name, T| {
+        options_step.addOption(T, name, @field(options, name));
     }
     const options_module = options_step.createModule();
 
@@ -96,11 +97,18 @@ pub fn build(b: *std.Build) void {
         }),
     });
     tests.root_module.linkLibrary(lib);
-    // The ABI cross-check @cImports the vendored header. Wired here, on the
-    // test module, and deliberately not on the shipped module above. No
-    // build macros go with it: no cgltf configuration macro changes a type's
-    // layout (see UPSTREAM.md).
-    tests.root_module.addIncludePath(b.path("libs/cgltf"));
+    // The ABI cross-check imports the vendored headers translated as
+    // `cgltf_h`; cgltf_write.h includes cgltf.h, so one translation holds
+    // both. Wired here, on the test module, and deliberately not on the
+    // shipped module above. No build macros go with it: no cgltf
+    // configuration macro changes a type's layout (see UPSTREAM.md).
+    const header = b.addTranslateC(.{
+        .root_source_file = b.path("libs/cgltf/cgltf_write.h"),
+        .target = target,
+        .optimize = optimize,
+    });
+    header.addIncludePath(b.path("libs/cgltf"));
+    tests.root_module.addImport("cgltf_h", header.createModule());
 
     const test_step = b.step("test", "Run zcgltf tests");
     const run_tests = b.addRunArtifact(tests);
@@ -141,7 +149,7 @@ pub fn build(b: *std.Build) void {
     const examples_step = b.step("examples", "Build and run the examples");
     for (example_sources) |source| {
         const example = b.addExecutable(.{
-            .name = std.fs.path.stem(source),
+            .name = std.Io.Dir.path.stem(source),
             .root_module = b.createModule(.{
                 .root_source_file = b.path(source),
                 .target = target,
@@ -162,3 +170,11 @@ pub fn build(b: *std.Build) void {
 const example_sources = [_][]const u8{
     "examples/usage.zig",
 };
+
+/// The development build: `bay <step>` runs the steps added here, with the
+/// dev dependencies of build.zig.zon as `tools` (`tools.<name>` is that
+/// package's build.zig). A package that depends on this one never runs it.
+pub fn dev(b: *std.Build, tools: type) void {
+    _ = b;
+    _ = tools;
+}

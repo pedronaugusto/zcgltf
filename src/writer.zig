@@ -67,8 +67,7 @@ test writeFile {
     defer tmp.cleanup();
     // The tmp dir lives at this cwd-relative path by construction, and the
     // writer goes through fopen, which resolves against the cwd too.
-    const glb_path = try std.fmt.allocPrintSentinel(
-        std.testing.allocator,
+    const glb_path = try std.testing.allocator.printSentinel(
         ".zig-cache/tmp/{s}/triangle.glb",
         .{tmp.sub_path},
         0,

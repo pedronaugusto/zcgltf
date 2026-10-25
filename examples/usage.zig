@@ -6,7 +6,7 @@ const std = @import("std");
 const zcgltf = @import("zcgltf");
 
 pub fn main() !void {
-    var gpa_state: std.heap.DebugAllocator(.{}) = .{};
+    var gpa_state: std.heap.SafeAllocator = .init(std.heap.page_allocator, .{});
     defer _ = gpa_state.deinit();
     const gpa = gpa_state.allocator();
 
