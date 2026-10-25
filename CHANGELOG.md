@@ -7,6 +7,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-10-25
+
 ### Breaking
 
 - `parse` takes an `Input`, the document's bytes marked untrusted
@@ -29,33 +31,6 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 
 - `Input`, `Index`, `IndexError`, `FileReader`, `Refusals` and `Refusal`.
 - zcgltf depends on aegis, whose runtime is `std` only.
-
-### Fixed
-
-- A document's buffer sizes are untrusted, and both readers allocated them
-  before reading. The Zig reader now refuses a read larger than the file, or
-  over its limit, before allocating. `loadBuffers` and `loadBufferBase64`
-  refuse a base64 data URI claiming more bytes than it encodes before
-  upstream allocates the claim (cgltf.h:1514, 1325).
-- `bufferViewData` returned a slice running past its buffer for a view that
-  does, in a document not yet validated; it returns null.
-- An unwrap after a call upstream promises fills its result was undefined
-  behaviour in ReleaseFast if the promise broke; it stops in every build.
-- A refused allocation while parsing a primitive's attributes crashed the
-  process: upstream set the list's count before allocating it (cgltf.h:2928),
-  and `cgltf_free` walked the NULL array (cgltf.h:1910). The vendored header
-  carries `libs/patches/cgltf-attribute-count.patch`, which sets the count
-  once the array exists; a test proves the vendored file is upstream with
-  exactly that patch, and the every-fault sweep that found it runs in the
-  suite.
-- cgltf read components through typed pointers at addresses nothing
-  aligns: a GLB's bin chunk in the caller's bytes, and offsets a document
-  gives (cgltf.h:1566, 2217-2261, 2462-2468), undefined behaviour the C
-  sanitizer stopped on. The vendored header carries
-  `libs/patches/cgltf-aligned-reads.patch`, which reads each through
-  `memcpy`.
-- `unpackIndices`' doc said values wider than `T` are truncated. Upstream
-  writes nothing then (cgltf.h:2652), which the doc now says.
 
 ### Changed
 
@@ -89,6 +64,33 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   and `meshopt-pairing.md`: their content is `docs/design.md`, the one design
   document, which also records the vendor pin, the patch and the bench's
   measured numbers.
+
+### Fixed
+
+- A document's buffer sizes are untrusted, and both readers allocated them
+  before reading. The Zig reader now refuses a read larger than the file, or
+  over its limit, before allocating. `loadBuffers` and `loadBufferBase64`
+  refuse a base64 data URI claiming more bytes than it encodes before
+  upstream allocates the claim (cgltf.h:1514, 1325).
+- `bufferViewData` returned a slice running past its buffer for a view that
+  does, in a document not yet validated; it returns null.
+- An unwrap after a call upstream promises fills its result was undefined
+  behaviour in ReleaseFast if the promise broke; it stops in every build.
+- A refused allocation while parsing a primitive's attributes crashed the
+  process: upstream set the list's count before allocating it (cgltf.h:2928),
+  and `cgltf_free` walked the NULL array (cgltf.h:1910). The vendored header
+  carries `libs/patches/cgltf-attribute-count.patch`, which sets the count
+  once the array exists; a test proves the vendored file is upstream with
+  exactly that patch, and the every-fault sweep that found it runs in the
+  suite.
+- cgltf read components through typed pointers at addresses nothing
+  aligns: a GLB's bin chunk in the caller's bytes, and offsets a document
+  gives (cgltf.h:1566, 2217-2261, 2462-2468), undefined behaviour the C
+  sanitizer stopped on. The vendored header carries
+  `libs/patches/cgltf-aligned-reads.patch`, which reads each through
+  `memcpy`.
+- `unpackIndices`' doc said values wider than `T` are truncated. Upstream
+  writes nothing then (cgltf.h:2652), which the doc now says.
 
 ## [0.1.2] - 2026-09-04
 
@@ -154,7 +156,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   also opens paths outside the ANSI code page on Windows and sizes files over
   2 GiB.
 
-[Unreleased]: https://github.com/pedronaugusto/zcgltf/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/pedronaugusto/zcgltf/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/pedronaugusto/zcgltf/compare/v0.1.2...v0.2.0
 [0.1.2]: https://github.com/pedronaugusto/zcgltf/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/pedronaugusto/zcgltf/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/pedronaugusto/zcgltf/releases/tag/v0.1.0
