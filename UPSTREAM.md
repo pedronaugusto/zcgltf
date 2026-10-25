@@ -1,6 +1,8 @@
 # Vendored upstream
 
-`libs/cgltf` is a pinned copy of upstream **cgltf**, unmodified.
+`libs/cgltf` is a pinned copy of upstream **cgltf** with one patch,
+`libs/patches/cgltf-attribute-count.patch`, which fixes a NULL dereference
+when an allocation is refused while parsing a primitive's attributes.
 
 | | |
 |---|---|
@@ -24,10 +26,10 @@ its MIT notice carried in the header.
 | `fuzz/` | The libFuzzer driver and seed files. |
 | `README.md` and repo glue | Documentation of the upstream repo, not part of the library. |
 
-No file is vendored partially. `ci/verify-vendor.sh` diffs each vendored
-file against upstream with **no exclusion list at all** — "unmodified" means
-byte-identical, rather than identical-modulo-a-list that could itself fall
-out of date.
+No file is vendored partially. `src/testing/vendor.zig` applies the patches
+to upstream's files, fetched by URL and hash at the pinned commit, and
+compares the result with each vendored file byte for byte, with no exclusion
+list: a vendored file is upstream with exactly its patches.
 
 What compiles is decided explicitly in `build.zig`: one translation unit,
 `src/cgltf_impl.c`, which defines `CGLTF_IMPLEMENTATION` +

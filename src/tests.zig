@@ -10,4 +10,6 @@ test {
     _ = @import("writer.zig");
     _ = @import("testing/abi.zig");
     _ = @import("testing/vendor.zig");
+    _ = @import("testing/documents.zig");
+    _ = @import("testing/faults.zig");
 }

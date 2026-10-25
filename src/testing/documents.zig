@@ -1,0 +1,115 @@
+//! The documents the fuzz and fault suites start from: one triangle, its
+//! buffer as a data URI, as a file beside the document and as a GLB bin
+//! chunk, and a scene that reaches every kind of object a document holds.
+//! Each is valid, which the test below holds, so a mutated copy reaches past
+//! the first byte the parser would refuse.
+const std = @import("std");
+const zcgltf = @import("../zcgltf.zig");
+
+/// The buffer: three float3 corners, then three u16 indices, little-endian
+/// as glTF stores them.
+pub const payload: [42]u8 = payload: {
+    var bytes: [42]u8 = undefined;
+    for ([9]f32{ 0, 0, 0, 1, 0, 0, 0, 1, 0 }, 0..) |value, i|
+        std.mem.writeInt(u32, bytes[i * 4 ..][0..4], @bitCast(value), .little); // safe: a float's bits, written as glTF stores them
+    for ([3]u16{ 0, 1, 2 }, 0..) |value, i|
+        std.mem.writeInt(u16, bytes[36 + i * 2 ..][0..2], value, .little);
+    break :payload bytes;
+};
+
+/// The name of the file the file-backed document's buffer lives in.
+pub const payload_file = "payload.bin";
+
+const data_uri = "\"uri\":\"data:application/octet-stream;base64," ++ base64(&payload) ++ "\"";
+
+/// The triangle, its buffer inline.
+pub const triangle = scene("{\"byteLength\":42," ++ data_uri ++ "}");
+/// The triangle, its buffer in `payload_file` beside it.
+pub const triangle_file = scene("{\"byteLength\":42,\"uri\":\"" ++ payload_file ++ "\"}");
+/// The triangle as a GLB, its buffer the bin chunk.
+pub const triangle_glb = glb(scene("{\"byteLength\":42}"), &payload);
+
+/// Nodes with a matrix, with TRS and with children, a skin, a camera, a
+/// material with a texture, an image and a sampler, a morph target read
+/// through a sparse accessor, and an animation.
+pub const everything =
+    \\{"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],
+    \\"nodes":[{"mesh":0,"skin":0,"children":[1]},
+    \\{"translation":[1,2,3],"rotation":[0,0,0,1],"scale":[2,2,2],"camera":0},
+    \\{"matrix":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]}],
+    \\"meshes":[{"primitives":[{"attributes":{"POSITION":0},"indices":1,"material":0,
+    \\"targets":[{"POSITION":2}]}],"weights":[0.5]}],
+    \\"materials":[{"pbrMetallicRoughness":{"baseColorTexture":{"index":0}},"alphaMode":"MASK"}],
+    \\"textures":[{"source":0,"sampler":0}],"images":[{"uri":"missing.png"}],
+    \\"samplers":[{"magFilter":9729,"wrapS":33071}],
+    \\"cameras":[{"type":"perspective","perspective":{"yfov":1.0,"znear":0.1}}],
+    \\"skins":[{"joints":[1,2]}],
+    \\"animations":[{"samplers":[{"input":3,"output":0}],
+    \\"channels":[{"sampler":0,"target":{"node":1,"path":"translation"}}]}],
+    \\"accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"},
+    \\{"bufferView":1,"componentType":5123,"count":3,"type":"SCALAR"},
+    \\{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","sparse":{"count":1,
+    \\"indices":{"bufferView":1,"componentType":5123},"values":{"bufferView":0,"byteOffset":24}}},
+    \\{"bufferView":0,"componentType":5126,"count":3,"type":"SCALAR"}],
+    \\"bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":36},{"buffer":0,"byteOffset":36,"byteLength":6}],
+++ "\"buffers\":[{\"byteLength\":42," ++ data_uri ++ "}]}";
+
+fn scene(comptime buffer: []const u8) []const u8 {
+    return "{\"asset\":{\"version\":\"2.0\"},\"scene\":0,\"scenes\":[{\"nodes\":[0]}],\"nodes\":[{\"mesh\":0}]," ++
+        "\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"indices\":1}]}]," ++
+        "\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"," ++
+        "\"min\":[0,0,0],\"max\":[1,1,0]},{\"bufferView\":1,\"componentType\":5123,\"count\":3,\"type\":\"SCALAR\"}]," ++
+        "\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteLength\":36},{\"buffer\":0,\"byteOffset\":36,\"byteLength\":6}]," ++
+        "\"buffers\":[" ++ buffer ++ "]}";
+}
+
+fn base64(comptime bytes: []const u8) []const u8 {
+    const encoder = std.base64.standard.Encoder;
+    var text: [encoder.calcSize(bytes.len)]u8 = undefined;
+    _ = encoder.encode(&text, bytes);
+    const encoded = text;
+    return &encoded;
+}
+
+/// A GLB container: the header, then the JSON chunk padded with spaces and
+/// the bin chunk padded with zeros, each to four bytes (glTF 2.0, 4.4).
+fn glb(comptime json: []const u8, comptime bin: []const u8) []const u8 {
+    const text = json ++ "   "[0 .. (4 - json.len % 4) % 4];
+    const zeros = [_]u8{ 0, 0, 0 };
+    const binary = bin ++ zeros[0 .. (4 - bin.len % 4) % 4];
+    const total = 12 + 8 + text.len + 8 + binary.len;
+    return "glTF" ++ little(2) ++ little(total) ++
+        little(text.len) ++ "JSON" ++ text ++
+        little(binary.len) ++ "BIN\x00" ++ binary;
+}
+
+fn little(comptime value: u32) [4]u8 {
+    var bytes: [4]u8 = undefined;
+    std.mem.writeInt(u32, &bytes, value, .little);
+    return bytes;
+}
+
+test "every seed document parses, loads and validates" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = payload_file, .data = &payload });
+    const path = try std.testing.allocator.printSentinel(".zig-cache/tmp/{s}/doc.gltf", .{tmp.sub_path}, 0);
+    defer std.testing.allocator.free(path);
+    var options = std.mem.zeroes(zcgltf.Options);
+
+    for ([_][]const u8{ triangle, triangle_glb, everything }) |document| {
+        const data = try zcgltf.parse(&options, .init(document));
+        defer zcgltf.free(data);
+        try zcgltf.loadBuffers(&options, data, null);
+        try zcgltf.validate(data);
+        try std.testing.expect(data.buffers.?[0].data != null);
+    }
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "doc.gltf", .data = triangle_file });
+    const data = try zcgltf.parseFile(&options, path);
+    defer zcgltf.free(data);
+    try zcgltf.loadBuffers(&options, data, path);
+    try zcgltf.validate(data);
+    var corner: [3]f32 = undefined;
+    try std.testing.expect(zcgltf.readFloat(zcgltf.findAccessor(&data.meshes.?[0].primitives.?[0], .position, 0).?, 1, &corner));
+    try std.testing.expectEqual([3]f32{ 1, 0, 0 }, corner);
+}

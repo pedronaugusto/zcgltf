@@ -55,8 +55,10 @@ the artifact installs:
 exe.root_module.linkLibrary(zcgltf_dep.artifact("zcgltf"));  // then #include <cgltf.h>
 ```
 
-zcgltf fetches no dependencies: cgltf is vendored in `libs/cgltf`, pinned by
-commit and byte-identical to upstream — see [UPSTREAM.md](UPSTREAM.md).
+cgltf is vendored in `libs/cgltf`, pinned by commit, with one patch in
+`libs/patches` that fixes a crash when an allocation is refused mid-parse;
+a test proves each vendored file is upstream with exactly its patches — see
+[UPSTREAM.md](UPSTREAM.md). zcgltf's one dependency is aegis.
 Forward `optimize` as shown; a Debug library inside a release executable is
 not what you meant.
 

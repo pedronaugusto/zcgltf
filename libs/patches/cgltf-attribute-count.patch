@@ -1,0 +1,32 @@
+cgltf v1.15: set an attribute list's count only once its array exists.
+
+cgltf_parse_json_attribute_list stored the count before allocating the
+array (cgltf.h:2928, then 2929). When that allocation is refused, the count
+stays above zero with the array NULL, and cgltf_free, called on the parse's
+error path, walks it (cgltf.h:1910): a NULL dereference where the caller
+should get cgltf_result_out_of_memory. Found by zcgltf's every-fault sweep
+(src/testing/faults.zig), 2026-10-25. Upstream master 85cd62382d has the
+same code.
+
+--- a/cgltf.h
++++ b/cgltf.h
+@@ -2925,15 +2925,16 @@
+ 		return CGLTF_ERROR_JSON;
+ 	}
+ 
+-	*out_attributes_count = tokens[i].size;
+-	*out_attributes = (cgltf_attribute*)cgltf_calloc(options, sizeof(cgltf_attribute), *out_attributes_count);
+-	++i;
++	*out_attributes = (cgltf_attribute*)cgltf_calloc(options, sizeof(cgltf_attribute), tokens[i].size);
+ 
+ 	if (!*out_attributes)
+ 	{
+ 		return CGLTF_ERROR_NOMEM;
+ 	}
+ 
++	*out_attributes_count = tokens[i].size;
++	++i;
++
+ 	for (cgltf_size j = 0; j < *out_attributes_count; ++j)
+ 	{
+ 		CGLTF_CHECK_KEY(tokens[i]);

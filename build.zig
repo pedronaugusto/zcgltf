@@ -109,12 +109,14 @@ pub fn dev(b: *std.Build, tools: type) void {
         const header = b.addTranslateC(.{ .root_source_file = p.path("libs/cgltf/cgltf_write.h"), .target = target, .optimize = optimize });
         header.addIncludePath(p.path("libs/cgltf"));
         tests.root_module.addImport("cgltf_h", header.createModule());
-        // The vendored files and their upstream twins, for src/testing/vendor.zig.
+        // The vendored files, their upstream twins and the patches between
+        // them, for src/testing/vendor.zig.
         const upstream = b.dependency("cgltf", .{});
         for ([_][]const u8{ "cgltf.h", "cgltf_write.h", "LICENSE" }) |name| {
             tests.root_module.addAnonymousImport(b.fmt("vendored/{s}", .{name}), .{ .root_source_file = p.path(b.fmt("libs/cgltf/{s}", .{name})) });
             tests.root_module.addAnonymousImport(b.fmt("upstream/{s}", .{name}), .{ .root_source_file = upstream.path(name) });
         }
+        for (vendor_patches) |name| tests.root_module.addAnonymousImport(b.fmt("patch/{s}", .{name}), .{ .root_source_file = p.path(b.fmt("libs/patches/{s}", .{name})) });
         tests.root_module.addAnonymousImport("build.zig.zon", .{ .root_source_file = p.path("build.zig.zon") });
         tests.root_module.addAnonymousImport("vendor record", .{ .root_source_file = p.path("UPSTREAM.md") });
         const run = b.addRunArtifact(tests);
@@ -174,6 +176,12 @@ pub fn dev(b: *std.Build, tools: type) void {
         .packages = &.{p.dependency("aegis", .{})},
     });
 }
+
+/// The patches libs/cgltf carries over upstream, which src/testing/vendor.zig
+/// applies to upstream's files to prove the vendored ones.
+const vendor_patches = [_][]const u8{
+    "cgltf-attribute-count.patch",
+};
 
 /// Every example, listed rather than globbed: a build graph that scans a
 /// directory is not reproducible from the manifest alone.

@@ -2925,14 +2925,15 @@ static int cgltf_parse_json_attribute_list(cgltf_options* options, jsmntok_t con
 		return CGLTF_ERROR_JSON;
 	}
 
-	*out_attributes_count = tokens[i].size;
-	*out_attributes = (cgltf_attribute*)cgltf_calloc(options, sizeof(cgltf_attribute), *out_attributes_count);
-	++i;
+	*out_attributes = (cgltf_attribute*)cgltf_calloc(options, sizeof(cgltf_attribute), tokens[i].size);
 
 	if (!*out_attributes)
 	{
 		return CGLTF_ERROR_NOMEM;
 	}
+
+	*out_attributes_count = tokens[i].size;
+	++i;
 
 	for (cgltf_size j = 0; j < *out_attributes_count; ++j)
 	{

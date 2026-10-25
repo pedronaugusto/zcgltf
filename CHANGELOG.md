@@ -36,6 +36,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   does, in a document not yet validated; it returns null.
 - An unwrap after a call upstream promises fills its result was undefined
   behaviour in ReleaseFast if the promise broke; it stops in every build.
+- A refused allocation while parsing a primitive's attributes crashed the
+  process: upstream set the list's count before allocating it (cgltf.h:2928),
+  and `cgltf_free` walked the NULL array (cgltf.h:1910). The vendored header
+  carries `libs/patches/cgltf-attribute-count.patch`, which sets the count
+  once the array exists; a test proves the vendored file is upstream with
+  exactly that patch, and the every-fault sweep that found it runs in the
+  suite.
 - `unpackIndices`' doc said values wider than `T` are truncated. Upstream
   writes nothing then (cgltf.h:2652), which the doc now says.
 
