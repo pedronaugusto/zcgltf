@@ -48,6 +48,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 
 ### Changed
 
+- `bench/` measures each binding against the same cgltf work written in C
+  (`bay dev bench`); `bay test` runs it once as a smoke test.
 - `parse` and `parseFile` have fuzz targets: shakedown properties that mutate
   valid documents, JSON, GLB and one holding every kind of object, and then
   parse, load, validate, read every accessor and view back, transform every
