@@ -1,0 +1,13 @@
+//! The test entry: every file with tests, named here so that each runs.
+
+test {
+    _ = @import("zcgltf.zig");
+    _ = @import("document.zig");
+    _ = @import("access.zig");
+    _ = @import("indices.zig");
+    _ = @import("memory.zig");
+    _ = @import("file.zig");
+    _ = @import("writer.zig");
+    _ = @import("testing/abi.zig");
+    _ = @import("testing/vendor.zig");
+}

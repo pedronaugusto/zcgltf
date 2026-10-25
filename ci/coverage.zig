@@ -1,0 +1,133 @@
+//! The Zig surface covers the C surface: every extern src/c/ declares has a
+//! caller in the idiomatic layer or a reason in `excused`, and every excuse
+//! names an extern that exists and has none. Whether src/c/ binds all of the
+//! headers is src/testing/abi.zig's question, decided at compile time.
+const std = @import("std");
+const Io = std.Io;
+
+/// Externs the idiomatic layer leaves to `zcgltf.c`, each with its reason.
+const excused = [_]struct { name: []const u8, reason: []const u8 }{
+    .{ .name = "cgltf_copy_extras_json", .reason = "deprecated upstream; Extras.data carries the same span" },
+};
+
+/// The largest source file read.
+const max_file_bytes = 1 << 20;
+
+pub fn main(init: std.process.Init) !u8 {
+    const io = init.io;
+    var arena: std.heap.ArenaAllocator = .init(init.gpa);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var declared: Names = .empty;
+    var called: Names = .empty;
+    try collect(a, io, "src/c", .declared, &declared);
+    // src/c.zig and src/c/ are the declarations; src/testing/ is the oracle.
+    try collect(a, io, "src", .called, &called);
+    var findings: std.ArrayList(u8) = .empty;
+    try judge(a, declared, called, &findings);
+    if (findings.items.len == 0) return 0;
+    var buffer: [4096]u8 = undefined;
+    var stderr = Io.File.stderr().writer(io, &buffer);
+    try stderr.interface.writeAll(findings.items);
+    try stderr.interface.flush();
+    return 1;
+}
+
+const Names = std.array_hash_map.String(void);
+const Kind = enum { declared, called };
+
+/// The `cgltf_` names of every `.zig` file directly in `path`: the externs it
+/// declares, or the ones its code (comments stripped) names.
+fn collect(a: std.mem.Allocator, io: Io, path: []const u8, kind: Kind, names: *Names) !void {
+    var dir = try Io.Dir.cwd().openDir(io, path, .{ .iterate = true });
+    defer dir.close(io);
+    var it = dir.iterate();
+    while (try it.next(io)) |entry| {
+        if (entry.kind != .file or !std.mem.endsWith(u8, entry.name, ".zig")) continue;
+        if (kind == .called and (std.mem.eql(u8, entry.name, "c.zig") or std.mem.eql(u8, entry.name, "tests.zig"))) continue;
+        const text = try dir.readFileAlloc(io, entry.name, a, .limited(max_file_bytes));
+        switch (kind) {
+            .declared => try externs(a, text, names),
+            .called => try mentions(a, text, names),
+        }
+    }
+}
+
+/// Every `pub extern fn cgltf_…` of `text`.
+fn externs(a: std.mem.Allocator, text: []const u8, names: *Names) !void {
+    const prefix = "pub extern fn ";
+    var lines = std.mem.splitScalar(u8, text, '\n');
+    while (lines.next()) |line| {
+        if (!std.mem.startsWith(u8, line, prefix)) continue;
+        const rest = line[prefix.len..];
+        if (std.mem.startsWith(u8, rest, "cgltf_")) try names.put(a, identifier(rest), {});
+    }
+}
+
+/// Every `cgltf_…` identifier in the code of `text`, comments excluded: a doc
+/// comment naming an entry point does not call it.
+fn mentions(a: std.mem.Allocator, text: []const u8, names: *Names) !void {
+    var lines = std.mem.splitScalar(u8, text, '\n');
+    while (lines.next()) |line| {
+        const code = if (std.mem.find(u8, line, "//")) |at| line[0..at] else line;
+        var from: usize = 0;
+        while (std.mem.findPos(u8, code, from, "cgltf_")) |at| {
+            const name = identifier(code[at..]);
+            try names.put(a, name, {});
+            from = at + name.len;
+        }
+    }
+}
+
+/// The identifier `text` starts with.
+fn identifier(text: []const u8) []const u8 {
+    var end: usize = 0;
+    while (end < text.len and (std.ascii.isAlphanumeric(text[end]) or text[end] == '_')) end += 1;
+    return text[0..end];
+}
+
+/// Appends a line for every extern with no caller and no excuse, and for
+/// every excuse that names an extern which is called or does not exist.
+fn judge(a: std.mem.Allocator, declared: Names, called: Names, findings: *std.ArrayList(u8)) !void {
+    for (declared.keys()) |name| {
+        if (called.contains(name) or isExcused(name)) continue;
+        try findings.print(a, "{s}: an extern with no idiomatic caller and no excuse in ci/coverage.zig\n", .{name});
+    }
+    for (excused) |e| {
+        if (!declared.contains(e.name)) try findings.print(a, "{s}: excused, but src/c/ declares no such extern\n", .{e.name});
+        if (called.contains(e.name)) try findings.print(a, "{s}: excused, but the idiomatic layer calls it\n", .{e.name});
+    }
+}
+
+fn isExcused(name: []const u8) bool {
+    for (excused) |e| if (std.mem.eql(u8, e.name, name)) return true;
+    return false;
+}
+
+test "an extern needs a caller or an excuse, and an excuse needs a stranded extern" {
+    const a = std.testing.allocator;
+    var declared: Names = .empty;
+    defer declared.deinit(a);
+    var called: Names = .empty;
+    defer called.deinit(a);
+    try externs(a, "pub extern fn cgltf_parse(x: u8) u8;\npub extern fn cgltf_copy_extras_json() void;\npub extern fn cgltf_free() void;\n", &declared);
+    try mentions(a, "    return c.document.cgltf_parse(x); // cgltf_free is named here only\n", &called);
+    var findings: std.ArrayList(u8) = .empty;
+    defer findings.deinit(a);
+    try judge(a, declared, called, &findings);
+    try std.testing.expectEqualStrings("cgltf_free: an extern with no idiomatic caller and no excuse in ci/coverage.zig\n", findings.items);
+}
+
+test "an excuse for an extern the layer calls is refused" {
+    const a = std.testing.allocator;
+    var declared: Names = .empty;
+    defer declared.deinit(a);
+    var called: Names = .empty;
+    defer called.deinit(a);
+    try externs(a, "pub extern fn cgltf_copy_extras_json() void;\n", &declared);
+    try mentions(a, "_ = cgltf_copy_extras_json;\n", &called);
+    var findings: std.ArrayList(u8) = .empty;
+    defer findings.deinit(a);
+    try judge(a, declared, called, &findings);
+    try std.testing.expectEqualStrings("cgltf_copy_extras_json: excused, but the idiomatic layer calls it\n", findings.items);
+}

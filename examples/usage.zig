@@ -5,10 +5,8 @@
 const std = @import("std");
 const zcgltf = @import("zcgltf");
 
-pub fn main() !void {
-    var gpa_state: std.heap.SafeAllocator = .init(std.heap.page_allocator, .{});
-    defer _ = gpa_state.deinit();
-    const gpa = gpa_state.allocator();
+pub fn main(init: std.process.Init) !void {
+    const gpa = init.gpa;
 
     // --- README:usage ---
     var options = std.mem.zeroes(zcgltf.Options);
@@ -31,8 +29,11 @@ pub fn main() !void {
     const idx = zcgltf.unpackIndices(indices, u32, &index_values);
     // --- README:usage ---
 
-    std.debug.print(
+    var buffer: [256]u8 = undefined;
+    var stdout = std.Io.File.stdout().writer(init.io, &buffer);
+    try stdout.interface.print(
         "zcgltf {s}: {d} vertices, indices {any}, vertex 1 at ({d}, {d}, {d})\n",
         .{ zcgltf.version(), positions.count, idx, floats[3], floats[4], floats[5] },
     );
+    try stdout.interface.flush();
 }

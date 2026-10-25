@@ -18,7 +18,7 @@ pub fn fileOptions(io: *const std.Io) t.FileOptions {
     return .{
         .read = zigRead,
         .release = zigRelease,
-        .user_data = @ptrCast(@constCast(io)),
+        .user_data = @ptrCast(@constCast(io)), // safe: zigRead casts it back to *const std.Io and never writes through it
     };
 }
 
@@ -36,7 +36,7 @@ fn zigRead(
     size: *t.Size,
     data: *?*anyopaque,
 ) callconv(.c) t.Result {
-    const io: *const std.Io = @ptrCast(@alignCast(file_opts.user_data orelse
+    const io: *const std.Io = @ptrCast(@alignCast(file_opts.user_data orelse // safe: fileOptions stored a *const std.Io here
         return .invalid_options));
 
     const file = std.Io.Dir.cwd().openFile(io.*, std.mem.span(path), .{}) catch |err|
@@ -55,7 +55,7 @@ fn zigRead(
     }
 
     const buffer = allocThrough(memory, want) orelse return .out_of_memory;
-    const bytes = @as([*]u8, @ptrCast(buffer))[0..want];
+    const bytes = @as([*]u8, @ptrCast(buffer))[0..want]; // safe: the block was allocated `want` bytes long
     var got: usize = 0;
     while (got < want) {
         const n = file.readStreaming(io.*, &.{bytes[got..]}) catch {

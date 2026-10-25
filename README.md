@@ -1,7 +1,5 @@
 # zcgltf
 
-[![CI](https://github.com/pedronaugusto/zcgltf/actions/workflows/ci.yml/badge.svg)](https://github.com/pedronaugusto/zcgltf/actions/workflows/ci.yml)
-
 Zig bindings for [cgltf](https://github.com/jkuhlmann/cgltf). Parse glTF and
 GLB from memory or from a file, load buffers, validate, read vertex data back
 through the accessor API, and write documents out again.
@@ -9,10 +7,10 @@ through the accessor API, and write documents out again.
 ## Usage
 
 The block below is a region of [`examples/usage.zig`](examples/usage.zig),
-which `zig build examples` builds and runs. `ci/readme_usage.sh` extracts it
-and `ci/check-docs.sh` fails the build if this copy has drifted from it.
+which the tests build and run; the gate fails if this copy has drifted from
+it.
 
-<!-- BEGIN GENERATED ci/readme_usage.sh -->
+<!-- BEGIN GENERATED zig build docs -- usage -->
 ```zig
 const zcgltf = @import("zcgltf");
 
@@ -66,9 +64,8 @@ not what you meant.
 
 Vendored upstream is cgltf `v1.15`. Every function `cgltf.h` and
 `cgltf_write.h` declare is bound as an extern, and every struct and enum they
-declare is mirrored field by field; the test `ABI: src/c/ agrees with cgltf's
-headers, and binds all of them` in `src/abi_check.zig` fails the build if a
-header function is not bound. The idiomatic layer wraps all of them but
+declare is mirrored field by field; the ABI test in `src/testing/abi.zig`
+fails the build if a header function is not bound. The idiomatic layer wraps all of them but
 `cgltf_copy_extras_json`, which upstream deprecates in favour of reading
 `Extras.data` directly; it stays reachable as
 `zcgltf.c.access.cgltf_copy_extras_json`.
@@ -139,18 +136,19 @@ The externs and the document-model mirror are hand-written, not produced by
 translate-c, so the wrapper gets the types it wants and the shipped module
 never compiles C. Nothing in either compiler then checks that
 those declarations still agree with the headers, and a `cgltf_size` narrowed
-to `c_int` links cleanly and corrupts. `src/abi_check.zig` closes that: a
-comptime `@cImport` of the vendored headers, in the test module only, compared
+to `c_int` links cleanly and corrupts. `src/testing/abi.zig` closes that:
+the vendored headers translated by the build, in the test module only, compared
 against `src/c/*.zig` by reflection — every field by name and by offset, every
 signature, every enumerator's value, the union member by member. Drift is a
 compile error rather than a memory-corruption bug, and the same sweep run
 backwards is what makes completeness a build property.
 
-`ci/check-abi-drift.sh` proves the guard fires, by applying deliberate drifts
-one at a time and requiring each to be refused. CI runs it on the
-x86_64-linux-gnu ABI and on MSVC's, because the headers are compared as
-preprocessed and laid out for a target. [docs/abi-guard.md](docs/abi-guard.md)
-has the detail.
+The guard's own tests prove it fires: each gives it one deliberate drift (two
+same-sized fields swapped, a callback's parameter narrowed, an enumerator
+renumbered, a header function no extern binds) and requires it to name the
+drift. The check runs wherever the tests compile, so every target the gate
+cross-compiles holds the headers as laid out for that target.
+[docs/abi-guard.md](docs/abi-guard.md) has the detail.
 
 ### Build options
 
@@ -159,7 +157,7 @@ has the detail.
   emits calls into a runtime linked only into a compilation that is itself
   sanitized, so a consumer who forgot to forward `optimize` would get an
   `undefined symbol: __ubsan_handle_*` link failure naming nothing they can
-  act on. zcgltf's own CI runs Debug both ways.
+  act on. zcgltf's own tests run against the C both ways.
 - Options are declared once and mirrored into a Zig module, re-exported as
   `zcgltf.options`, so the wrapper cannot disagree with how the C was
   compiled.
@@ -177,86 +175,33 @@ has the detail.
   same span.
 - cgltf parses `EXT_meshopt_compression` and does not decode it. Decoding is a
   call the host makes into meshoptimizer —
-  [docs/meshopt-pairing.md](docs/meshopt-pairing.md) is the contract, and
-  `tests/interop/` runs it end to end.
+  [docs/meshopt-pairing.md](docs/meshopt-pairing.md) is the contract.
 - The writer does not emit `EXT_meshopt_compression`: `cgltf_write.h` has no
   handling for it, so a document parsed from a compressed asset writes back
   without the extension.
 - Draco is parsed as metadata only; upstream ships no Draco decoder.
 
-## Platforms
-
-| | Suite executed by CI | Compile-checked by CI |
-|---|---|---|
-| Linux | x86_64 glibc | aarch64 glibc, x86_64 musl |
-| macOS | aarch64 | x86_64 |
-| Windows | x86_64, both the gnu and the MSVC ABI | aarch64 gnu |
-
-Every job in that matrix passed on [run
-`34780059981`](https://github.com/pedronaugusto/zcgltf/actions/runs/34780059981).
-
 ## Testing
 
 ```sh
-zig build test
+bay test
 ```
 
-runs the ABI cross-check, the behavioural tests — vertex data read back
-through accessors, node transforms, error mapping, a write-and-reparse round
-trip, and both adapters against `std.testing.allocator`, so an unbalanced
-allocation seam is a leak-check failure — the C smoke test (`zig build
-test-c`), which proves the installed headers and library stand alone with no
-Zig in the picture, and the examples, which are built and run.
-
-```sh
-zig build --build-file tests/consumer/build.zig run
-```
-
-builds zcgltf the way a downstream package does, through `b.dependency`. That
-path resolves the artifact by scanning the dependency's install step and the
-headers by their installed spelling; nothing in `src/` exercises either, so
-both can break while the whole suite stays green.
-
-```sh
-ci/run.sh            # the full matrix
-ci/run.sh --quick    # native Debug only, for the inner loop
-ci/install-hooks.sh  # run the matrix automatically before every push
-```
-
-`ci/run.sh` mirrors [`.github/workflows/ci.yml`](.github/workflows/ci.yml) and
-reports every failure rather than stopping at the first. The drift proof runs
-on this host's ABI; the second arm is
-`ci/run.sh --drift-target=x86_64-windows-msvc`, kept out of the default
-because it rebuilds once per mutation. CI runs both on every push, and a
-release should run both here.
-
-### By the numbers
-
-<!-- BEGIN GENERATED ci/measurements.sh --markdown -->
-| | |
-|---:|---|
-| **0.1.2** | version (one home: `build.zig.zon`) |
-| **39** | upstream C entry points (declared in the vendored `cgltf.h` + `cgltf_write.h`) |
-| **39** | Zig externs (`pub extern fn` in `src/c/*.zig`) |
-| **49** | structs mirrored field-by-field (`src/c/types.zig`) |
-| **17** | enums mirrored enumerator-by-enumerator |
-| **15** | Zig tests `zig build test` executes |
-| **2332** | Zig source lines (`src/`) |
-| **19** | deliberate drifts `ci/check-abi-drift.sh` must refuse |
-| **23** | steps `ci/run.sh` runs |
-| **7** | further targets `ci/run.sh` cross-compiles |
-<!-- END GENERATED -->
-
-Not one of those is typed into this file. `ci/measurements.sh` recomputes them
-from the tree and `ci/check-docs.sh` fails the build if what is committed
-differs, or if a top-level document states any other multi-digit number by
-hand without a line in `tools/doc_numbers.txt` saying why it cannot go stale.
-[docs/contributing.md](docs/contributing.md) records what that gate cannot
-catch.
+runs preflight's gate: formatting, structure, lint and documentation, then
+the tests. The suite runs twice, against the C under Zig's
+undefined-behaviour sanitizer and without it: the ABI cross-check and its
+drift proofs, the behavioural tests (vertex data read back through
+accessors, node transforms, error mapping, a write-and-reparse round trip,
+both adapters against `std.testing.allocator`), the C smoke test, which
+includes `<cgltf.h>` through the artifact's installed headers with no Zig in
+the picture, and the examples, which are built and run. The development
+build reaches zcgltf as a dependency, so the artifact and headers tested are
+the ones a consumer gets; `bay check-consumer` builds a project that depends
+on it with fetching off.
 
 ## Requirements
 
-Zig 0.16.0, and libc, which the library links. Nothing else.
+Zig 0.17.0, and libc, which the library links. Nothing else.
 
 ## Contributing
 

@@ -71,7 +71,7 @@ pub fn loadBuffers(options: *const t.Options, data: *t.Data, gltf_path: ?[:0]con
 pub fn loadBufferBase64(options: *const t.Options, size: usize, base64: [:0]const u8) Error![]u8 {
     var out: ?*anyopaque = null;
     try check(c.document.cgltf_load_buffer_base64(options, size, base64.ptr, &out));
-    return @as([*]u8, @ptrCast(out.?))[0..size];
+    return @as([*]u8, @ptrCast(out.?))[0..size]; // safe: cgltf returns a block of exactly `size` bytes
 }
 
 /// Decodes JSON escape sequences in place and returns the decoded prefix

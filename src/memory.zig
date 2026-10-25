@@ -19,7 +19,7 @@ pub fn memoryOptions(allocator: *const std.mem.Allocator) t.MemoryOptions {
     return .{
         .alloc_func = zigAlloc,
         .free_func = zigFree,
-        .user_data = @ptrCast(@constCast(allocator)),
+        .user_data = @ptrCast(@constCast(allocator)), // safe: the hooks cast it back to *const std.mem.Allocator and never write through it
     };
 }
 
@@ -33,18 +33,18 @@ comptime {
 }
 
 fn zigAlloc(user: ?*anyopaque, size: t.Size) callconv(.c) ?*anyopaque {
-    const allocator: *const std.mem.Allocator = @ptrCast(@alignCast(user.?));
+    const allocator: *const std.mem.Allocator = @ptrCast(@alignCast(user.?)); // safe: memoryOptions stored a *const std.mem.Allocator here
     const total = std.math.add(usize, size, header_size) catch return null;
     const memory = allocator.alignedAlloc(u8, alignment, total) catch return null;
-    @as(*usize, @ptrCast(memory.ptr)).* = total;
+    @as(*usize, @ptrCast(memory.ptr)).* = total; // safe: the block is 16-aligned and starts with the header
     return memory.ptr + header_size;
 }
 
 fn zigFree(user: ?*anyopaque, ptr: ?*anyopaque) callconv(.c) void {
     const p = ptr orelse return;
-    const allocator: *const std.mem.Allocator = @ptrCast(@alignCast(user.?));
-    const base: [*]align(alignment.toByteUnits()) u8 = @alignCast(@as([*]u8, @ptrCast(p)) - header_size);
-    const total = @as(*const usize, @ptrCast(base)).*;
+    const allocator: *const std.mem.Allocator = @ptrCast(@alignCast(user.?)); // safe: memoryOptions stored a *const std.mem.Allocator here
+    const base: [*]align(alignment.toByteUnits()) u8 = @alignCast(@as([*]u8, @ptrCast(p)) - header_size); // safe: zigAlloc handed out the 16-aligned base plus the header
+    const total = @as(*const usize, @ptrCast(base)).*; // safe: zigAlloc wrote the total there
     allocator.free(base[0..total]);
 }
 

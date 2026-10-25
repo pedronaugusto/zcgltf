@@ -3,7 +3,7 @@
 //! Three layers, thinnest first:
 //!
 //!   * `c` — the raw externs, one module per header region, mirroring the
-//!     vendored `cgltf.h` and `cgltf_write.h` exactly; `src/abi_check.zig`'s
+//!     vendored `cgltf.h` and `cgltf_write.h` exactly; `src/testing/abi.zig`'s
 //!     reverse sweep fails the build if a header function is ever missing.
 //!   * The idiomatic layer — error-union and slice wrappers in the per-area
 //!     files (`src/document.zig`, `src/access.zig`, …), re-exported flat
@@ -164,14 +164,4 @@ test version {
         _ = try std.fmt.parseInt(u32, part, 10);
     }
     try std.testing.expectEqual(@as(usize, 3), parts);
-}
-
-test {
-    _ = @import("abi_check.zig");
-    _ = document_area;
-    _ = access_area;
-    _ = indices_area;
-    _ = memory_area;
-    _ = file_area;
-    _ = writer_area;
 }

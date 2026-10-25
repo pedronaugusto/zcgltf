@@ -1,5 +1,5 @@
 //! The cgltf document model: every typedef, enum and struct `cgltf.h`
-//! declares, mirrored field for field in header order. `src/abi_check.zig`
+//! declares, mirrored field for field in header order. `src/testing/abi.zig`
 //! holds each mirror to the vendored header by reflection — names, offsets,
 //! scalar identities, enumerator values — so a drift is a build failure.
 //!
