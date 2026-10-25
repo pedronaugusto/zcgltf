@@ -118,7 +118,7 @@ pub fn dev(b: *std.Build, tools: type) void {
         }
         for (vendor_patches) |name| tests.root_module.addAnonymousImport(b.fmt("patch/{s}", .{name}), .{ .root_source_file = p.path(b.fmt("libs/patches/{s}", .{name})) });
         tests.root_module.addAnonymousImport("build.zig.zon", .{ .root_source_file = p.path("build.zig.zon") });
-        tests.root_module.addAnonymousImport("vendor record", .{ .root_source_file = p.path("UPSTREAM.md") });
+        tests.root_module.addAnonymousImport("vendor record", .{ .root_source_file = p.path("docs/design.md") });
         const run = b.addRunArtifact(tests);
         // The tests read the checked-in asset by its path from the package.
         run.setCwd(p.path("."));

@@ -3,7 +3,7 @@
 //!
 //! Scope, upstream's: the writer serializes document STRUCTURE — buffer
 //! payloads are written only as GLB bin chunks or carried in existing URIs,
-//! and `EXT_meshopt_compression` is parse-only (see UPSTREAM.md).
+//! and `EXT_meshopt_compression` is parse-only (see docs/design.md).
 
 const std = @import("std");
 const c = @import("c.zig");

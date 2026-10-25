@@ -74,6 +74,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 - `ci/*.sh`, `tools/`, `tests/consumer` and `tests/interop`. The consumer
   build is preflight's consumer check; the pairing with zmeshopt moves to
   zmeshopt, the later package, which pins a released zcgltf.
+- `BINDING.md`, `UPSTREAM.md` and `docs/abi-guard.md`, `contributing.md`
+  and `meshopt-pairing.md`: their content is `docs/design.md`, the one design
+  document, which also records the vendor pin, the patch and the bench's
+  measured numbers.
 
 ## [0.1.2] - 2026-09-04
 
