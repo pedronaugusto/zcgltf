@@ -12,4 +12,5 @@ test {
     _ = @import("testing/vendor.zig");
     _ = @import("testing/documents.zig");
     _ = @import("testing/faults.zig");
+    _ = @import("testing/fuzz.zig");
 }

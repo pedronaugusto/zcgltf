@@ -48,6 +48,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 
 ### Changed
 
+- `parse` and `parseFile` have fuzz targets: shakedown properties that mutate
+  valid documents, JSON, GLB and one holding every kind of object, and then
+  parse, load, validate, read every accessor and view back, transform every
+  node, index every object and write the document out. `bay fuzz` hands them
+  to Zig's fuzzer, and preflight's hardened tier runs them with runtime
+  safety on.
 - Builds on Zig 0.17.0, which `build.zig.zon` now requires. The ABI
   cross-check reads the vendored headers through the build's translate-c
   step, since 0.17 removes `@cImport`, and walks the 0.17 reflection lists.

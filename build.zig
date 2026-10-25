@@ -167,7 +167,9 @@ pub fn dev(b: *std.Build, tools: type) void {
     //=====================================================================
 
     for (checks) |c| _ = preflight.addCheck(b, p, c.name, c.source);
-    preflight.addCi(b, p, .{ .tests = test_step });
+    // The hardened tier fuzzes the parse properties in src/testing/fuzz.zig,
+    // which live in the test step; zcgltf runs no threads of its own.
+    preflight.addCi(b, p, .{ .tests = test_step, .hardened = .{} });
     // The build a consumer gets: the module, the library and aegis, fetching
     // nothing.
     preflight.addConsumerCheck(b, p, .{
