@@ -102,6 +102,9 @@ pub fn dev(b: *std.Build, tools: type) void {
             }),
         });
         tests.root_module.linkLibrary(library);
+        // The sanitized C calls into the sanitizer's runtime, which Zig
+        // bundles by itself only into a Debug compilation.
+        tests.bundle_ubsan_rt = sanitize_c;
         // The ABI cross-check reads the vendored headers translated as
         // `cgltf_h`: cgltf_write.h includes cgltf.h, so one translation holds
         // both. On the test module alone, never on the shipped one. No macro
