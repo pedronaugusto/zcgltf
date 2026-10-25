@@ -47,3 +47,19 @@ uint64_t zcgltf_baseline_node_index(const cgltf_data* data, uint64_t times)
 		sum += cgltf_node_index(data, &data->nodes[i % data->nodes_count]);
 	return sum;
 }
+
+uint64_t zcgltf_baseline_unpack_indices(const cgltf_accessor* accessor, uint32_t* out, size_t count, uint64_t times)
+{
+	uint64_t written = 0;
+	for (uint64_t i = 0; i < times; ++i)
+		written += cgltf_accessor_unpack_indices(accessor, out, sizeof(uint32_t), count);
+	return written;
+}
+
+int zcgltf_baseline_validate(cgltf_data* data, uint64_t times)
+{
+	for (uint64_t i = 0; i < times; ++i)
+		if (cgltf_validate(data) != cgltf_result_success)
+			return 1;
+	return 0;
+}

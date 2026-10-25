@@ -73,18 +73,21 @@ zcgltf's one dependency is [aegis](https://github.com/pedronaugusto/aegis).
   its type.
 - Documents are untrusted input. `parse` takes an `Input`; a buffer size a
   data URI cannot encode, an accessor index past its count, a buffer view
-  running past its buffer and an object the document does not hold are
-  refused before upstream reads or allocates them.
+  running past its buffer, an accessor misaligned for its component type
+  and an object the document does not hold are refused before upstream
+  reads or allocates them.
 - Allocation through any `std.mem.Allocator` (`memoryOptions`), file reads
   through `std.Io` with a byte limit and the reason for each refusal
   (`fileOptions`), and serialization into a Zig allocator (`writeAlloc`).
   Every hook is per document; nothing is process-wide.
-- cgltf v1.15 is vendored in `libs/cgltf` with one patch,
-  [`libs/patches/cgltf-attribute-count.patch`](libs/patches/cgltf-attribute-count.patch),
-  which fixes a crash in upstream's `cgltf_parse_json_attribute_list`
-  (`cgltf.h:2928`) when an allocation is refused mid-parse. A test proves
-  each vendored file is upstream at the pinned commit with exactly its
-  patches.
+- cgltf v1.15 is vendored in `libs/cgltf` with two patches:
+  [`cgltf-attribute-count.patch`](libs/patches/cgltf-attribute-count.patch)
+  fixes a crash in upstream's `cgltf_parse_json_attribute_list`
+  (`cgltf.h:2928`) when an allocation is refused mid-parse, and
+  [`cgltf-aligned-reads.patch`](libs/patches/cgltf-aligned-reads.patch)
+  makes upstream's component reads (`cgltf.h:1566`, `2217`) defined at a
+  misaligned address. A test proves each vendored file is upstream at the
+  pinned commit with exactly its patches.
 
 | | |
 |---|---|

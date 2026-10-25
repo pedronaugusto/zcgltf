@@ -9,7 +9,7 @@ const std = @import("std");
 /// Each vendored file and the patches that make it from upstream's, in the
 /// order they apply.
 const files = .{
-    .{ "cgltf.h", .{"cgltf-attribute-count.patch"} },
+    .{ "cgltf.h", .{ "cgltf-attribute-count.patch", "cgltf-aligned-reads.patch" } },
     .{ "cgltf_write.h", .{} },
     .{ "LICENSE", .{} },
 };

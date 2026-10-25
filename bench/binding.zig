@@ -8,8 +8,9 @@ const zcgltf = @import("zcgltf");
 const baseline = @import("baseline");
 const provenance = @import("preflight_bench_options");
 
-/// The document parsed: this many named nodes with a translation, and one
-/// accessor of this many float3 positions in a GLB bin chunk.
+/// The document parsed: this many named nodes with a translation, and a
+/// primitive of this many float3 positions indexed by as many u16 indices,
+/// in a GLB bin chunk.
 const node_count = 1000;
 const vertex_count = 100_000;
 /// Documents parsed, untimed, before the first row.
@@ -20,7 +21,9 @@ const Context = struct {
     glb: []const u8,
     data: *zcgltf.Data,
     positions: *const zcgltf.Accessor,
+    indices: *const zcgltf.Accessor,
     out: []f32,
+    out_indices: []u32,
 
     fn parseZig(c: *Context, n: u64) error{Failed}!void {
         var options = std.mem.zeroes(zcgltf.Options);
@@ -73,6 +76,24 @@ const Context = struct {
         std.mem.doNotOptimizeAway(baseline.zcgltf_baseline_read(c.positions, n));
     }
 
+    fn unpackIndicesZig(c: *Context, n: u64) error{Failed}!void {
+        var written: usize = 0;
+        for (0..n) |_| written += zcgltf.unpackIndices(c.indices, u32, c.out_indices).len;
+        std.mem.doNotOptimizeAway(written);
+    }
+
+    fn unpackIndicesC(c: *Context, n: u64) error{Failed}!void {
+        std.mem.doNotOptimizeAway(baseline.zcgltf_baseline_unpack_indices(c.indices, c.out_indices.ptr, c.out_indices.len, n));
+    }
+
+    fn validateZig(c: *Context, n: u64) error{Failed}!void {
+        for (0..n) |_| zcgltf.validate(c.data) catch return error.Failed;
+    }
+
+    fn validateC(c: *Context, n: u64) error{Failed}!void {
+        if (baseline.zcgltf_baseline_validate(c.data, n) != 0) return error.Failed;
+    }
+
     fn indexZig(c: *Context, n: u64) error{Failed}!void {
         const nodes = c.data.nodes.?[0..c.data.nodes_count];
         var sum: usize = 0;
@@ -87,6 +108,9 @@ const Context = struct {
 
 /// The bench document as a GLB: header, JSON chunk, bin chunk.
 fn document(gpa: std.mem.Allocator) ![]u8 {
+    const positions_len = vertex_count * 12;
+    const indices_len = vertex_count * 2;
+    const bin_len = positions_len + indices_len;
     var json: std.Io.Writer.Allocating = .init(gpa);
     defer json.deinit();
     const w = &json.writer;
@@ -95,12 +119,13 @@ fn document(gpa: std.mem.Allocator) ![]u8 {
         if (i != 0) try w.writeAll(",");
         try w.print("{{\"name\":\"node {d}\",\"translation\":[{d},0,0]{s}}}", .{ i, i, if (i == 0) ",\"mesh\":0" else "" });
     }
-    try w.print("],\"meshes\":[{{\"primitives\":[{{\"attributes\":{{\"POSITION\":0}}}}]}}]," ++
-        "\"accessors\":[{{\"bufferView\":0,\"componentType\":5126,\"count\":{d},\"type\":\"VEC3\"}}]," ++
-        "\"bufferViews\":[{{\"buffer\":0,\"byteLength\":{d}}}],\"buffers\":[{{\"byteLength\":{d}}}]}}", .{ vertex_count, vertex_count * 12, vertex_count * 12 });
+    try w.print("],\"meshes\":[{{\"primitives\":[{{\"attributes\":{{\"POSITION\":0}},\"indices\":1}}]}}]," ++
+        "\"accessors\":[{{\"bufferView\":0,\"componentType\":5126,\"count\":{d},\"type\":\"VEC3\"}}," ++
+        "{{\"bufferView\":1,\"componentType\":5123,\"count\":{d},\"type\":\"SCALAR\"}}]," ++
+        "\"bufferViews\":[{{\"buffer\":0,\"byteLength\":{d}}},{{\"buffer\":0,\"byteOffset\":{d},\"byteLength\":{d}}}]," ++
+        "\"buffers\":[{{\"byteLength\":{d}}}]}}", .{ vertex_count, vertex_count, positions_len, positions_len, indices_len, bin_len });
     while (json.writer.end % 4 != 0) try w.writeByte(' ');
     const text = json.written();
-    const bin_len = vertex_count * 12;
 
     var out: std.Io.Writer.Allocating = .init(gpa);
     errdefer out.deinit();
@@ -116,6 +141,7 @@ fn document(gpa: std.mem.Allocator) ![]u8 {
     for (0..vertex_count) |i| {
         for ([3]f32{ @floatFromInt(i), 1, 2 }) |value| try o.writeInt(u32, @bitCast(value), .little); // safe: a float's bits, as glTF stores them
     }
+    for (0..vertex_count) |i| try o.writeInt(u16, @truncate(i), .little); // safe: the index wraps at 65536, which is below vertex_count
     return out.toOwnedSlice();
 }
 
@@ -133,7 +159,9 @@ pub fn main(init: std.process.Init) !void {
     try zcgltf.validate(data);
     const out = try gpa.alloc(f32, vertex_count * 3);
     defer gpa.free(out);
-    var context: Context = .{ .gpa = gpa, .glb = glb, .data = data, .positions = &data.accessors.?[0], .out = out };
+    const out_indices = try gpa.alloc(u32, vertex_count);
+    defer gpa.free(out_indices);
+    var context: Context = .{ .gpa = gpa, .glb = glb, .data = data, .positions = &data.accessors.?[0], .indices = &data.accessors.?[1], .out = out, .out_indices = out_indices };
     // The heap reaches its steady size before the first row, untimed. Without
     // this the first parse rows paid for its growth: measured 2026-10-25 on
     // Windows, parse_zig ran 263 µs first and 195 µs after parse_c, level with
@@ -154,6 +182,10 @@ pub fn main(init: std.process.Init) !void {
         .{ .name = "unpack_floats_c", .unit = "accessor", .initial = 1, .run = Context.unpackC },
         .{ .name = "read_float_zig", .unit = "element", .initial = 10_000, .run = Context.readZig },
         .{ .name = "read_float_c", .unit = "element", .initial = 10_000, .run = Context.readC },
+        .{ .name = "unpack_indices_zig", .unit = "accessor", .initial = 1, .run = Context.unpackIndicesZig },
+        .{ .name = "unpack_indices_c", .unit = "accessor", .initial = 1, .run = Context.unpackIndicesC },
+        .{ .name = "validate_zig", .unit = "document", .initial = 1, .run = Context.validateZig },
+        .{ .name = "validate_c", .unit = "document", .initial = 1, .run = Context.validateC },
         .{ .name = "node_index_zig", .unit = "lookup", .initial = 10_000, .run = Context.indexZig },
         .{ .name = "node_index_c", .unit = "lookup", .initial = 10_000, .run = Context.indexC },
     };

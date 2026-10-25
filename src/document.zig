@@ -116,10 +116,27 @@ pub fn decodeUri(uri: [:0]u8) []u8 {
     return uri[0..c.document.cgltf_decode_uri(uri.ptr)];
 }
 
-/// Structural validation beyond what parsing enforces: accessor bounds
-/// against buffer views, sparse indices, required attributes.
+/// Structural validation beyond what parsing enforces: accessor alignment,
+/// accessor bounds against buffer views, sparse indices, required
+/// attributes.
 pub fn validate(data: *t.Data) Error!void {
+    try checkAlignment(data);
     try check(c.document.cgltf_validate(data));
+}
+
+/// Refuses, as `InvalidGltf`, an accessor whose offset into its view or
+/// buffer, or whose view's stride, is not a multiple of its component size:
+/// glTF 2.0.1 §3.6.2.4 forbids it and cgltf_validate does not check it.
+fn checkAlignment(data: *const t.Data) Error!void {
+    const accessors = if (data.accessors) |list| list[0..data.accessors_count] else &.{};
+    for (accessors) |*accessor| {
+        const size = c.access.cgltf_component_size(accessor.component_type);
+        // An invalid component type has no size; cgltf_validate refuses it.
+        if (size == 0) continue;
+        if (accessor.offset % size != 0) return error.InvalidGltf;
+        const view = accessor.buffer_view orelse continue;
+        if (view.offset % size != 0 or view.stride % size != 0) return error.InvalidGltf;
+    }
 }
 
 /// Frees the document and everything it owns, through the memory and file
@@ -202,5 +219,20 @@ test "a data URI claiming more than it encodes is refused before the claim is al
             try std.testing.expectError(error.IoError, loadBuffers(&options, data, null));
             try std.testing.expectEqual(before, counting.total_bytes);
         }
+    }
+}
+
+test "an accessor misaligned for its component type is refused before cgltf reads it" {
+    var options = std.mem.zeroes(t.Options);
+    const documents = [_]struct { json: []const u8, valid: bool }{
+        .{ .json = "{\"asset\":{\"version\":\"2.0\"},\"accessors\":[{\"bufferView\":0,\"byteOffset\":2,\"componentType\":5123,\"count\":1,\"type\":\"SCALAR\"}],\"bufferViews\":[{\"buffer\":0,\"byteLength\":8}],\"buffers\":[{\"byteLength\":8}]}", .valid = true },
+        .{ .json = "{\"asset\":{\"version\":\"2.0\"},\"accessors\":[{\"bufferView\":0,\"byteOffset\":1,\"componentType\":5123,\"count\":1,\"type\":\"SCALAR\"}],\"bufferViews\":[{\"buffer\":0,\"byteLength\":8}],\"buffers\":[{\"byteLength\":8}]}", .valid = false },
+        .{ .json = "{\"asset\":{\"version\":\"2.0\"},\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":1,\"type\":\"SCALAR\"}],\"bufferViews\":[{\"buffer\":0,\"byteOffset\":2,\"byteLength\":4}],\"buffers\":[{\"byteLength\":8}]}", .valid = false },
+        .{ .json = "{\"asset\":{\"version\":\"2.0\"},\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":1,\"type\":\"SCALAR\"}],\"bufferViews\":[{\"buffer\":0,\"byteLength\":8,\"byteStride\":6}],\"buffers\":[{\"byteLength\":8}]}", .valid = false },
+    };
+    for (documents) |document| {
+        const data = try parse(&options, .init(document.json));
+        defer free(data);
+        if (document.valid) try validate(data) else try std.testing.expectError(error.InvalidGltf, validate(data));
     }
 }

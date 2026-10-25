@@ -57,9 +57,11 @@ exclusion list. A patch that no longer applies where its hunk says is
 refused rather than applied loosely. The test also requires this file to
 name the commit `build.zig.zon` pins.
 
-### The one patch
+### The patches
 
-`libs/patches/cgltf-attribute-count.patch`. Upstream's
+Two, applied in this order. A fix for each belongs upstream too.
+
+**`libs/patches/cgltf-attribute-count.patch`.** Upstream's
 `cgltf_parse_json_attribute_list` stores a list's count before allocating
 the list (upstream `cgltf.h:2928`, then `2929`). When that allocation is
 refused the count stays above zero with the list NULL, and `cgltf_free`,
@@ -72,6 +74,28 @@ built with and without the sanitizer) crash at `cgltf.h:1910`, the sanitized
 build with "member access within null pointer of type 'cgltf_attribute'".
 Patched, every run passes. Upstream's master, `85cd62382d` (its last commit
 2026-02-02, read 2026-10-25), has the same code.
+
+**`libs/patches/cgltf-aligned-reads.patch`.** Upstream reads every
+multi-byte component through a typed pointer: `cgltf_calc_index_bound`
+(`cgltf.h:1566`, `1574`), which `cgltf_validate` calls, and the component
+readers behind the accessor API (`cgltf.h:2217` to `2261`, `2462` to
+`2468`). Nothing makes those addresses aligned. A GLB's bin chunk is read in
+place, at whatever alignment the caller's bytes have, and a document can
+give an offset that is not a multiple of its component size, which nothing
+in cgltf refuses before it reads. Either way the load is undefined
+behaviour; x86 forgives it in practice, and strict-alignment targets need
+not. The patch routes each such load through a `memcpy` of the component's
+size, which is defined at any address and compiles to the same load where
+the target allows.
+
+Measured 2026-10-25 on Windows, with the C under Zig's sanitizer:
+unpatched, `validate` stops at `cgltf.h:1566` with "load of misaligned
+address ... for type 'unsigned short'" for a document whose index view
+starts at byte 37 of an aligned heap buffer, and so does a GLB read in place
+from the test binary's data in a release build; `readIndex` on that document
+stops at `cgltf.h:2236`, and the fuzz properties, whose cases start at an odd
+address, stop on a misaligned load too. Patched, all of them pass. Master `85cd62382d`
+has the same reads.
 
 ### Re-vendoring
 
@@ -109,6 +133,16 @@ Patched, every run passes. Upstream's master, `85cd62382d` (its last commit
   to its buffer unchecked; `bufferViewData` refuses a view that runs past its
   buffer, which only `validate` would otherwise catch. Call `validate`
   before reading a document from outside: it bounds every accessor and view.
+- **Alignment is not validated.** glTF 2.0.1 §3.6.2.4 requires an accessor's
+  offset into its view and into its buffer, and its view's stride, to be
+  multiples of its component size; `cgltf_validate` checks none of it.
+  `validate` refuses such an accessor as `InvalidGltf` before
+  `cgltf_validate` runs. The spec puts no such rule on a sparse accessor's
+  offsets (§5.3.2, §5.4.2), so those are not refused; the aligned-reads patch
+  makes reading them defined. §3.6.2.4's further rule, that a vertex
+  attribute's offset and stride be multiples of four, is given "for
+  performance and compatibility reasons", not for reading, and is not
+  enforced.
 - **`unpackIndices` writes nothing when `T` is narrower than the accessor's
   component type** (`cgltf.h:2652`); it does not truncate.
 - **Some refused allocations are reported as `InvalidGltf`**: upstream's
@@ -153,7 +187,8 @@ read, `..` included. Pass `null` to forbid file URIs, or give the reader a
 
 Both parsers have fuzz targets in `src/testing/fuzz.zig`: shakedown
 properties that mutate valid documents (the triangle as JSON and as GLB,
-and a document holding every kind of object) and then do everything a
+and a document holding every kind of object) and one whose index view is
+misaligned, each case starting at an odd address, and then do everything a
 caller does: load, validate, read each accessor through every reader and
 each view, transform every node, index every object and write the document
 out. Each step refuses or succeeds, every owned object's index resolves, and
@@ -293,17 +328,25 @@ headers and module tested are the ones a consumer gets.
 
 | row | Zig | C |
 |---|---|---|
-| parse, 1000 nodes and a 100 000-vertex GLB, per document | 198–253 µs | 207–232 µs |
-| the same through `memoryOptions` | 230–235 µs | |
-| `unpackFloats`, 100 000 float3, per accessor | 43.1–45.7 µs | 41.0–42.2 µs |
-| `readFloat`, per element | 4.3–4.4 ns | 4.2–4.3 ns |
-| `indexOf` of a node, per lookup | 2.1 ns | 1.3–1.4 ns |
+| parse, 1000 nodes and 100 000 indexed vertices in a GLB, per document | 325–347 µs | 312–341 µs |
+| the same through `memoryOptions` | 331–346 µs | |
+| `validate`, the same document | 16.0–17.9 µs | 16.3–17.2 µs |
+| `unpackFloats`, 100 000 float3, per accessor | 45.4–45.8 µs | 42.7–44.1 µs |
+| `unpackIndices`, 100 000 u16 into u32, per accessor | 33.3–37.1 µs | 33.0–36.9 µs |
+| `readFloat`, per element | 4.19–4.68 ns | 4.19–4.56 ns |
+| `indexOf` of a node, per lookup | 2.06–2.26 ns | 1.31–1.47 ns |
 
-Parse and `readFloat` are within the runs' spread. `unpackFloats` measured
-3–8% over C in every run; the binding is one call and a slice per accessor,
-so the gap is not its work, and what it is was not established. `indexOf`
-pays about 0.8 ns for checking that the document holds the object, which
-upstream's NDEBUG build does not check at all.
+Parse, `validate`, `unpackIndices` and `readFloat` are within the runs'
+spread. `unpackFloats` measured 3–13% over C in every run that day; the
+binding is one call and a slice per accessor, so the gap is not its work,
+and what it is was not established. `indexOf` pays about 0.8 ns for checking
+that the document holds the object, which upstream's NDEBUG build does not
+check at all.
+
+The aligned-reads patch was measured against the header without it, three
+runs of each, interleaved: every row's ranges overlap (`validate` 15.8–17.6
+µs without it, `unpackIndices` 33.2–36.3 µs, `readFloat` 4.25–4.47 ns), so
+its cost is below what these runs resolve.
 
 ## Contributing
 

@@ -1,8 +1,8 @@
 //! The documents the fuzz and fault suites start from: one triangle, its
 //! buffer as a data URI, as a file beside the document and as a GLB bin
 //! chunk, and a scene that reaches every kind of object a document holds.
-//! Each is valid, which the test below holds, so a mutated copy reaches past
-//! the first byte the parser would refuse.
+//! Each but `misaligned` is valid, which the tests below hold, so a mutated
+//! copy reaches past the first byte the parser would refuse.
 const std = @import("std");
 const zcgltf = @import("../zcgltf.zig");
 
@@ -54,12 +54,22 @@ pub const everything =
     \\"bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":36},{"buffer":0,"byteOffset":36,"byteLength":6}],
 ++ "\"buffers\":[{\"byteLength\":42," ++ data_uri ++ "}]}";
 
+/// The triangle with one byte before its indices, so their view starts at
+/// byte 37: glTF 2.0.1 §3.6.2.4 forbids it, and `validate` refuses it.
+pub const misaligned = sceneAt(37, "{\"byteLength\":43,\"uri\":\"data:application/octet-stream;base64," ++
+    base64(payload[0..36] ++ [_]u8{0} ++ payload[36..]) ++ "\"}");
+
 fn scene(comptime buffer: []const u8) []const u8 {
+    return sceneAt(36, buffer);
+}
+
+fn sceneAt(comptime index_offset: usize, comptime buffer: []const u8) []const u8 {
     return "{\"asset\":{\"version\":\"2.0\"},\"scene\":0,\"scenes\":[{\"nodes\":[0]}],\"nodes\":[{\"mesh\":0}]," ++
         "\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"indices\":1}]}]," ++
         "\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"," ++
         "\"min\":[0,0,0],\"max\":[1,1,0]},{\"bufferView\":1,\"componentType\":5123,\"count\":3,\"type\":\"SCALAR\"}]," ++
-        "\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteLength\":36},{\"buffer\":0,\"byteOffset\":36,\"byteLength\":6}]," ++
+        "\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteLength\":36}," ++
+        std.fmt.comptimePrint("{{\"buffer\":0,\"byteOffset\":{d},\"byteLength\":6}}],", .{index_offset}) ++
         "\"buffers\":[" ++ buffer ++ "]}";
 }
 
@@ -112,4 +122,16 @@ test "every seed document parses, loads and validates" {
     var corner: [3]f32 = undefined;
     try std.testing.expect(zcgltf.readFloat(zcgltf.findAccessor(&data.meshes.?[0].primitives.?[0], .position, 0).?, 1, &corner));
     try std.testing.expectEqual([3]f32{ 1, 0, 0 }, corner);
+}
+
+test "the misaligned seed is refused, and cgltf reads its odd-addressed indices" {
+    var options = std.mem.zeroes(zcgltf.Options);
+    const data = try zcgltf.parse(&options, .init(misaligned));
+    defer zcgltf.free(data);
+    try zcgltf.loadBuffers(&options, data, null);
+    try std.testing.expectError(error.InvalidGltf, zcgltf.validate(data));
+    // The view is in its buffer, so the readers may run; under the C
+    // sanitizer a misaligned load in cgltf stops the test.
+    const indices = data.meshes.?[0].primitives.?[0].indices.?;
+    for (0..3) |i| try std.testing.expectEqual(i, zcgltf.readIndex(indices, i));
 }

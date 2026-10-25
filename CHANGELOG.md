@@ -19,6 +19,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 - `fileOptions` takes a `*FileReader`: the `std.Io` it reads through, a
   `Limit` on the bytes one read may allocate, and `refusals`, which says why
   reads were refused, since cgltf reports every failed read as `io_error`.
+- `validate` refuses, as `InvalidGltf`, an accessor whose offset into its
+  view or buffer, or whose view's stride, is not a multiple of its component
+  size, which glTF 2.0.1 §3.6.2.4 forbids and cgltf did not check.
 
 ### Added
 
@@ -43,6 +46,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   once the array exists; a test proves the vendored file is upstream with
   exactly that patch, and the every-fault sweep that found it runs in the
   suite.
+- cgltf read components through typed pointers at addresses nothing
+  aligns: a GLB's bin chunk in the caller's bytes, and offsets a document
+  gives (cgltf.h:1566, 2217-2261, 2462-2468), undefined behaviour the C
+  sanitizer stopped on. The vendored header carries
+  `libs/patches/cgltf-aligned-reads.patch`, which reads each through
+  `memcpy`.
 - `unpackIndices`' doc said values wider than `T` are truncated. Upstream
   writes nothing then (cgltf.h:2652), which the doc now says.
 

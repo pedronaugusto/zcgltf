@@ -219,6 +219,7 @@ fn benchImports(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.l
 /// applies to upstream's files to prove the vendored ones.
 const vendor_patches = [_][]const u8{
     "cgltf-attribute-count.patch",
+    "cgltf-aligned-reads.patch",
 };
 
 /// Every example, listed rather than globbed: a build graph that scans a

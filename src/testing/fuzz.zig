@@ -11,11 +11,13 @@ const documents = @import("documents.zig");
 /// The most bytes a case's document holds.
 const max_document = 4096;
 
-const seeds = [_][]const u8{ documents.triangle, documents.triangle_glb, documents.everything };
+const seeds = [_][]const u8{ documents.triangle, documents.triangle_glb, documents.everything, documents.misaligned };
 
 fn fromMemory(_: void, case: *shakedown.Case) !void {
-    var storage: [max_document]u8 = undefined;
-    const bytes = shakedown.gen.mutated(case.source, &storage, &seeds);
+    // A caller's bytes have any alignment: each case starts at an odd
+    // address, where cgltf reads a GLB's bin chunk in place.
+    var storage: [max_document + 1]u8 align(2) = undefined;
+    const bytes = shakedown.gen.mutated(case.source, storage[1..], &seeds);
     const gpa = std.testing.allocator;
     var options = std.mem.zeroes(zcgltf.Options);
     options.memory = zcgltf.memoryOptions(&gpa);
