@@ -29,7 +29,7 @@ pub fn writeFile(
     data: *const t.Data,
     failure: *document.Failure,
 ) WriteError!void {
-    const json = try serialize(allocator, options, data, failure, .write_file);
+    const json = try writeAlloc(allocator, options, data, failure);
     defer allocator.free(json);
     const bin = binChunk(data);
     const layout: ?GlbLayout = if (options.type == .glb) try glbLayout(json.len, bin.len, failure) else null;
@@ -112,8 +112,9 @@ fn writeGlb(w: *std.Io.Writer, layout: GlbLayout, json: []const u8, bin: []const
     try w.splatByteAll(0, layout.bin_chunk - bin.len);
 }
 
-/// Serializes the document's JSON into memory owned by `allocator`. The
-/// result is the exact JSON text (the C terminator is dropped). cgltf
+/// Serializes the document's JSON into one block owned by `allocator`, of
+/// exactly the size cgltf asks for: the JSON text, with cgltf's terminator
+/// as the sentinel, so `allocator.free` releases the whole block. cgltf
 /// reports no reason a write fails, so a refusal's frame is `invalid_gltf`;
 /// a refused allocation's is `out_of_memory`.
 pub fn writeAlloc(
@@ -121,36 +122,18 @@ pub fn writeAlloc(
     options: *const t.Options,
     data: *const t.Data,
     failure: *document.Failure,
-) (document.Error || std.mem.Allocator.Error)![]u8 {
-    const json = try serialize(allocator, options, data, failure, .write);
-    // The block holds the terminator too; the shrink drops it.
-    const block = json.ptr[0 .. json.len + 1];
-    return allocator.realloc(block, json.len) catch {
-        allocator.free(block);
-        return refuse(failure, .write, .out_of_memory, error.OutOfMemory);
-    };
-}
-
-/// The JSON in one block of exactly cgltf's size, its terminator the
-/// sentinel, so `allocator.free` releases the block it came in.
-fn serialize(
-    allocator: std.mem.Allocator,
-    options: *const t.Options,
-    data: *const t.Data,
-    failure: *document.Failure,
-    call: failure_.Call,
 ) document.Error![:0]u8 {
     const needed = c.write.cgltf_write(options, null, 0, data);
-    if (needed == 0) return refuse(failure, call, .invalid_gltf, error.InvalidGltf);
-    const buffer = allocator.alloc(u8, needed) catch return refuse(failure, call, .out_of_memory, error.OutOfMemory);
+    if (needed == 0) return refuse(failure, .invalid_gltf, error.InvalidGltf);
+    const buffer = allocator.alloc(u8, needed) catch return refuse(failure, .out_of_memory, error.OutOfMemory);
     errdefer allocator.free(buffer);
     const written = c.write.cgltf_write(options, buffer.ptr, buffer.len, data);
-    if (written != needed or buffer[needed - 1] != 0) return refuse(failure, call, .invalid_gltf, error.InvalidGltf);
+    if (written != needed or buffer[needed - 1] != 0) return refuse(failure, .invalid_gltf, error.InvalidGltf);
     return buffer[0 .. needed - 1 :0];
 }
 
-fn refuse(failure: *document.Failure, call: failure_.Call, rule: failure_.Rule, e: document.Error) document.Error {
-    return failure_.refuse(failure, call, rule, .none, e);
+fn refuse(failure: *document.Failure, rule: failure_.Rule, e: document.Error) document.Error {
+    return failure_.refuse(failure, .write, rule, .none, e);
 }
 
 const test_asset_path = "tests/data/triangle.gltf";

@@ -160,3 +160,55 @@ test "writing a GLB survives every single fault: refused with a frame, the desti
     // The allocation, the create, writes, sync, close and rename.
     try std.testing.expect(report.steps >= 5);
 }
+
+/// One `writeAlloc` of the triangle, for `everyFault`.
+const Serialize = struct {
+    data: *const zcgltf.Data,
+    counting: shakedown.alloc.Counting = undefined,
+    gpa: std.mem.Allocator = undefined,
+    failure: zcgltf.Failure = .{},
+
+    pub fn setUp(s: *Serialize, fio: *shakedown.FaultIo) !void {
+        s.counting = .init(std.testing.allocator);
+        s.gpa = try fio.allocator(s.counting.allocator());
+        s.failure = .{};
+    }
+
+    pub fn run(s: *Serialize, io: std.Io) !void {
+        _ = io;
+        var options = std.mem.zeroes(zcgltf.Options);
+        const json = try zcgltf.writeAlloc(s.gpa, &options, s.data, &s.failure);
+        defer s.gpa.free(json);
+        if (!std.mem.startsWith(u8, json, "{")) return error.Miswritten;
+    }
+
+    pub fn check(s: *Serialize, io: std.Io, result: anyerror!void, injected: ?shakedown.Injected) !void {
+        _ = io;
+        if (result) |_| {} else |err| {
+            if (injected == null) return err;
+            if (err != error.OutOfMemory) return err;
+            if (s.failure.frames().len == 0) return error.Unframed;
+        }
+        if (s.counting.live_bytes != 0) return error.Leaked;
+    }
+
+    pub fn tearDown(s: *Serialize) void {
+        _ = s;
+    }
+};
+
+test "serializing takes one allocation of cgltf's size, the same every run" {
+    var options = std.mem.zeroes(zcgltf.Options);
+    var failure: zcgltf.Failure = .{};
+    const parsed = try zcgltf.parse(&options, .init(documents.triangle), &failure);
+    defer parsed.deinit();
+    var serialize: Serialize = .{ .data = parsed.data };
+    var diagnostics: shakedown.EveryFaultReport = .{};
+    defer diagnostics.deinit();
+    const report = shakedown.everyFault(std.testing.allocator, std.testing.io, &serialize, .{ .diagnostics = &diagnostics }) catch |err| {
+        if (diagnostics.failure) |f| std.log.err("{t} with {any} injected; the run:\n{s}", .{ f.err, f.injected, f.trace });
+        return err;
+    };
+    // One allocation and nothing else: no shrink that could be refused.
+    try std.testing.expectEqual(@as(usize, 1), report.steps);
+}

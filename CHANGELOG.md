@@ -30,6 +30,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   caller's allocator and the GLB assembled in Zig, written beside the
   destination and renamed over it once synced. A GLB whose sizes do not fit
   their u32 is refused as `error.TooLargeForGlb`, naming the size.
+- `writeAlloc` returns `[:0]u8`: one block of exactly the size cgltf asks
+  for, its terminator the sentinel, freed with `allocator.free`. It no
+  longer shrinks the block, a second allocation step that could be refused.
 
 ### Added
 
