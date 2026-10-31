@@ -191,9 +191,15 @@ and a document holding every kind of object) and one whose index view is
 misaligned, each case starting at an odd address, and then do everything a
 caller does: load, validate, read each accessor through every reader and
 each view, transform every node, index every object and write the document
-out. Each step refuses or succeeds, every owned object's index resolves, and
-everything allocated is freed. `bay fuzz` hands the same properties to Zig's
+out. Each step refuses, with one frame naming its call, or succeeds, every
+owned object's index resolves, and everything allocated is freed. A third
+property hands `loadBufferBase64` mutated base64 text and any claimed size:
+it refuses with one frame or decodes exactly the size, and the bytes are
+freed through their hooks. `bay fuzz` hands the same properties to Zig's
 fuzzer; preflight's hardened tier runs them with runtime safety on.
+`ci/preflight.json` names the four entry points under `fuzz.parsers`:
+preflight's report, which finds a parser by its name and parameters, found
+one of them before.
 
 ## The caller's resources
 

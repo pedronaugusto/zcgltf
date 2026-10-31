@@ -37,6 +37,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   extern in `src/c/` carries glint's boundary escape, the programs under
   `ci/` read files through `aegis.own.readFile`, and written reasons are
   aegis escapes.
+- `loadBufferBase64` has a fuzz target, and `ci/preflight.json` names
+  `parse`, `parseFile`, `loadBuffers` and `loadBufferBase64` as parsers, so
+  preflight's report counts all four: it found one, then three of four
+  fuzzed.
 
 ## [0.2.0] - 2026-10-25
 

@@ -121,8 +121,8 @@ runs the gate: formatting, structure, lint and documentation, the checks in
 undefined-behaviour sanitizer and without it. The suite holds the ABI check,
 the vendor check, behavioural tests per area, a sweep that refuses every
 allocation and fails every I/O call of a document load once, fuzz properties
-over both parsers, the C smoke test against the installed headers, the
-examples, and one run of the bench. `bay dev bench` runs the bench in full.
+over both parsers and the base64 decoder, the C smoke test against the
+installed headers, the examples, and one run of the bench. `bay dev bench` runs the bench in full.
 
 ## Licence
 

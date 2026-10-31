@@ -12,6 +12,9 @@
       "imports": ["zcgltf"]
     }
   },
+  "fuzz": {
+    "parsers": ["loadBufferBase64", "loadBuffers", "parse", "parseFile"]
+  },
   "extra_checks": [
     ["zig", "build", "check-consumer"],
     ["zig", "build", "check-comments"],

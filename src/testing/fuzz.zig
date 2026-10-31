@@ -110,3 +110,27 @@ test "any bytes parsed from a file, its buffer beside it, are refused or read ba
     const files: Files = .{ .dir = tmp.dir, .path = path };
     try shakedown.check(std.testing.allocator, &files, fromFile, .{});
 }
+
+/// Base64 text in each of the shapes a data URI carries: whole groups, a
+/// group cut short, every character of the alphabet, and padding.
+const base64_seeds = [_][]const u8{ "emNnbHRm", "emNnbHQ", "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/", "QQ==" };
+
+fn fromBase64(_: void, case: *shakedown.Case) !void {
+    var storage: [max_document + 1]u8 = undefined;
+    const len = shakedown.gen.mutated(case.source, storage[0..max_document], &base64_seeds).len;
+    storage[len] = 0;
+    const text = storage[0..len :0];
+    // A claim the text can hold, or any claim at all.
+    const size = if (shakedown.gen.boolean(case.source)) shakedown.gen.intRange(case.source, usize, 0, len) else shakedown.gen.int(case.source, usize);
+    const gpa = std.testing.allocator;
+    var options = std.mem.zeroes(zcgltf.Options);
+    options.memory = zcgltf.memoryOptions(&gpa);
+    var failure: zcgltf.Failure = .{};
+    const decoded = zcgltf.loadBufferBase64(&options, size, text, &failure) catch return refused(&failure, .load_buffer_base64);
+    defer decoded.deinit();
+    try std.testing.expectEqual(size, decoded.bytes.len);
+}
+
+test "any base64 text and claimed size are refused or decoded to the size, and freed" {
+    try shakedown.check(std.testing.allocator, {}, fromBase64, .{});
+}
