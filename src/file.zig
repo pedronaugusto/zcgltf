@@ -70,7 +70,7 @@ fn zigRead(
     size: *t.Size,
     data: *?*anyopaque,
 ) callconv(.c) t.Result {
-    const reader: *FileReader = @ptrCast(@alignCast(file_opts.user_data orelse // safe: fileOptions stored a *FileReader here
+    const reader: *FileReader = @ptrCast(@alignCast(file_opts.user_data orelse // aegis: no-danger: fileOptions stored a *FileReader here
         return .invalid_options));
     const io = reader.io;
 
@@ -90,7 +90,7 @@ fn zigRead(
     reader.limit.check(want) catch return refuse(reader, .over_limit, want, .io_error);
 
     const buffer = allocThrough(memory, want) orelse return .out_of_memory;
-    const bytes = @as([*]u8, @ptrCast(buffer))[0..want]; // safe: the block was allocated `want` bytes long
+    const bytes = @as([*]u8, @ptrCast(buffer))[0..want]; // aegis: no-danger: the block was allocated `want` bytes long
     var got: usize = 0;
     while (got < want) {
         const n = file.readStreaming(io, &.{bytes[got..]}) catch {

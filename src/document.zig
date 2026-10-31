@@ -97,12 +97,12 @@ pub fn loadBufferBase64(options: *const t.Options, size: usize, base64: [:0]cons
     var out: ?*anyopaque = null;
     try check(c.document.cgltf_load_buffer_base64(options, size, base64.ptr, &out));
     const block = out orelse aegis.assert.never("cgltf_load_buffer_base64 succeeded without a block");
-    return @as([*]u8, @ptrCast(block))[0..size]; // safe: cgltf returns a block of exactly `size` bytes
+    return @as([*]u8, @ptrCast(block))[0..size]; // aegis: no-danger: cgltf returns a block of exactly `size` bytes
 }
 
 /// The most bytes `len` base64 characters encode: six bits each.
 fn base64Capacity(len: usize) aegis.bounded.Limit(usize) {
-    return .init(len / 4 * 3 + len % 4 * 3 / 4);
+    return .init(len / 4 * 3 + (len % 4) * 3 / 4);
 }
 
 /// Decodes JSON escape sequences in place and returns the decoded prefix

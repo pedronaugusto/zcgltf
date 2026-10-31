@@ -3,6 +3,7 @@
 //! names an extern that exists and has none. Whether src/c/ binds all of the
 //! headers is src/testing/abi.zig's question, decided at compile time.
 const std = @import("std");
+const aegis = @import("aegis");
 const Io = std.Io;
 
 /// Externs the idiomatic layer leaves to `zcgltf.c`, each with its reason.
@@ -45,7 +46,7 @@ fn collect(a: std.mem.Allocator, io: Io, path: []const u8, kind: Kind, names: *N
     while (try it.next(io)) |entry| {
         if (entry.kind != .file or !std.mem.endsWith(u8, entry.name, ".zig")) continue;
         if (kind == .called and (std.mem.eql(u8, entry.name, "c.zig") or std.mem.eql(u8, entry.name, "tests.zig"))) continue;
-        const text = try dir.readFileAlloc(io, entry.name, a, .limited(max_file_bytes));
+        const text = try aegis.own.readFile(io, dir, entry.name, a, .fromRaw(max_file_bytes));
         switch (kind) {
             .declared => try externs(a, text, names),
             .called => try mentions(a, text, names),

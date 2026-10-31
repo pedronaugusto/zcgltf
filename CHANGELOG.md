@@ -7,6 +7,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 
 ## [Unreleased]
 
+### Changed
+
+- zcgltf depends on [aegis](https://github.com/pedronaugusto/aegis) 0.2.4.
+- The development gate is preflight 0.18.5's, with shakedown 0.6.0: every
+  extern in `src/c/` carries glint's boundary escape, the programs under
+  `ci/` read files through `aegis.own.readFile`, and written reasons are
+  aegis escapes.
+
 ## [0.2.0] - 2026-10-25
 
 ### Breaking

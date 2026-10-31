@@ -169,7 +169,7 @@ pub fn dev(b: *std.Build, tools: type) void {
     // CI wiring
     //=====================================================================
 
-    for (checks) |c| _ = preflight.addCheck(b, p, c.name, c.source);
+    for (checks) |c| withAegis(p, preflight.addCheck(b, p, c.name, c.source));
     // The hardened tier fuzzes the parse properties in src/testing/fuzz.zig,
     // which live in the test step; zcgltf runs no threads of its own.
     preflight.addCi(b, p, .{
@@ -235,3 +235,9 @@ const checks = [_]struct { name: []const u8, source: []const u8 }{
     .{ .name = "check-coverage", .source = "ci/coverage.zig" },
     .{ .name = "check-ignored", .source = "ci/ignored.zig" },
 };
+
+/// Gives a repository check aegis, whose `own.readFile` reads a file whole
+/// with a limit (preflight's P006 holds every package to it).
+fn withAegis(p: *std.Build, exe: *std.Build.Step.Compile) void {
+    exe.root_module.addImport("aegis", p.dependency("aegis", .{ .target = exe.root_module.resolved_target.?, .optimize = .debug }).module("aegis"));
+}

@@ -20,7 +20,7 @@ pub fn memoryOptions(allocator: *const std.mem.Allocator) t.MemoryOptions {
     return .{
         .alloc_func = zigAlloc,
         .free_func = zigFree,
-        .user_data = @ptrCast(@constCast(allocator)), // safe: the hooks cast it back to *const std.mem.Allocator and never write through it
+        .user_data = @ptrCast(@constCast(allocator)), // aegis: no-danger: the hooks cast it back to *const std.mem.Allocator and never write through it
     };
 }
 
@@ -34,20 +34,20 @@ comptime {
 }
 
 fn zigAlloc(user: ?*anyopaque, size: t.Size) callconv(.c) ?*anyopaque {
-    const allocator: *const std.mem.Allocator = @ptrCast(@alignCast(user orelse // safe: memoryOptions stored a *const std.mem.Allocator here
+    const allocator: *const std.mem.Allocator = @ptrCast(@alignCast(user orelse // aegis: no-danger: memoryOptions stored a *const std.mem.Allocator here
         aegis.assert.never("memoryOptions installs its allocator beside the hooks")));
     const total = (aegis.int.Checked(usize).init(size).add(header_size) catch return null).raw();
     const memory = allocator.alignedAlloc(u8, alignment, total) catch return null;
-    @as(*usize, @ptrCast(memory.ptr)).* = total; // safe: the block is 16-aligned and starts with the header
+    @as(*usize, @ptrCast(memory.ptr)).* = total; // aegis: no-danger: the block is 16-aligned and starts with the header
     return memory.ptr + header_size;
 }
 
 fn zigFree(user: ?*anyopaque, ptr: ?*anyopaque) callconv(.c) void {
     const p = ptr orelse return;
-    const allocator: *const std.mem.Allocator = @ptrCast(@alignCast(user orelse // safe: memoryOptions stored a *const std.mem.Allocator here
+    const allocator: *const std.mem.Allocator = @ptrCast(@alignCast(user orelse // aegis: no-danger: memoryOptions stored a *const std.mem.Allocator here
         aegis.assert.never("memoryOptions installs its allocator beside the hooks")));
-    const base: [*]align(alignment.toByteUnits()) u8 = @alignCast(@as([*]u8, @ptrCast(p)) - header_size); // safe: zigAlloc handed out the 16-aligned base plus the header
-    const total = @as(*const usize, @ptrCast(base)).*; // safe: zigAlloc wrote the total there
+    const base: [*]align(alignment.toByteUnits()) u8 = @alignCast(@as([*]u8, @ptrCast(p)) - header_size); // aegis: no-danger: zigAlloc handed out the 16-aligned base plus the header
+    const total = @as(*const usize, @ptrCast(base)).*; // aegis: no-danger: zigAlloc wrote the total there
     allocator.free(base[0..total]);
 }
 
