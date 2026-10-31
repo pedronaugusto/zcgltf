@@ -16,52 +16,61 @@ const document = @import("document.zig");
 /// (`cgltf_write.h:1248`, `cgltf_write.h:1253`): `options.memory` and
 /// `options.file` do not reach it. `writeAlloc` serializes through a Zig
 /// allocator.
-pub fn writeFile(options: *const t.Options, path: [:0]const u8, data: *const t.Data) document.Error!void {
-    try document.check(c.write.cgltf_write_file(options, path.ptr, data));
+pub fn writeFile(options: *const t.Options, path: [:0]const u8, data: *const t.Data, failure: *document.Failure) document.Error!void {
+    try document.check(failure, .write_file, c.write.cgltf_write_file(options, path.ptr, data));
 }
 
 /// Serializes the document's JSON into memory owned by `allocator`. The
-/// result is the exact JSON text (the C terminator is dropped).
+/// result is the exact JSON text (the C terminator is dropped). cgltf
+/// reports no reason a write fails, so a refusal's frame is `invalid_gltf`.
 pub fn writeAlloc(
     allocator: std.mem.Allocator,
     options: *const t.Options,
     data: *const t.Data,
+    failure: *document.Failure,
 ) (document.Error || std.mem.Allocator.Error)![]u8 {
     const needed = c.write.cgltf_write(options, null, 0, data);
-    if (needed == 0) return error.InvalidGltf;
+    if (needed == 0) return refuse(failure);
 
     const buffer = try allocator.alloc(u8, needed);
     errdefer allocator.free(buffer);
     const written = c.write.cgltf_write(options, buffer.ptr, buffer.len, data);
-    if (written != needed) return error.InvalidGltf;
+    if (written != needed) return refuse(failure);
     return allocator.realloc(buffer, needed - 1);
+}
+
+fn refuse(failure: *document.Failure) document.Error {
+    failure.push(.{ .call = .write, .rule = .invalid_gltf });
+    return error.InvalidGltf;
 }
 
 const test_asset_path = "tests/data/triangle.gltf";
 
 test writeAlloc {
     var options = std.mem.zeroes(t.Options);
-    const data = try document.parseFile(&options, test_asset_path);
+    var failure: document.Failure = .{};
+    const data = try document.parseFile(&options, test_asset_path, &failure);
     defer document.free(data);
 
-    const json = try writeAlloc(std.testing.allocator, &options, data);
+    const json = try writeAlloc(std.testing.allocator, &options, data, &failure);
     defer std.testing.allocator.free(json);
     try std.testing.expect(std.mem.startsWith(u8, json, "{"));
 
     // Round trip: the writer's output parses back to the same shape.
-    const reparsed = try document.parse(&options, .init(json));
+    const reparsed = try document.parse(&options, .init(json), &failure);
     defer document.free(reparsed);
-    try document.validate(reparsed);
+    try document.validate(reparsed, &failure);
     try std.testing.expectEqual(data.accessors_count, reparsed.accessors_count);
     try std.testing.expectEqual(data.meshes_count, reparsed.meshes_count);
 }
 
 test writeFile {
     var options = std.mem.zeroes(t.Options);
-    const data = try document.parseFile(&options, test_asset_path);
+    var failure: document.Failure = .{};
+    const data = try document.parseFile(&options, test_asset_path, &failure);
     defer document.free(data);
     // GLB needs the bin payload in memory.
-    try document.loadBuffers(&options, data, test_asset_path);
+    try document.loadBuffers(&options, data, test_asset_path, &failure);
 
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -76,13 +85,13 @@ test writeFile {
 
     var glb_options = std.mem.zeroes(t.Options);
     glb_options.type = .glb;
-    try writeFile(&glb_options, glb_path, data);
+    try writeFile(&glb_options, glb_path, data, &failure);
 
     // Round trip through the binary container, bin chunk included.
-    const reparsed = try document.parseFile(&glb_options, glb_path);
+    const reparsed = try document.parseFile(&glb_options, glb_path, &failure);
     defer document.free(reparsed);
-    try document.loadBuffers(&glb_options, reparsed, glb_path);
-    try document.validate(reparsed);
+    try document.loadBuffers(&glb_options, reparsed, glb_path, &failure);
+    try document.validate(reparsed, &failure);
 
     const prim = &reparsed.meshes.?[0].primitives.?[0];
     const positions = @import("access.zig").findAccessor(prim, .position, 0) orelse

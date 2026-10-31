@@ -22,6 +22,7 @@ pub const options = @import("zcgltf_options");
 pub const c = @import("c.zig");
 
 const document_area = @import("document.zig");
+const failure_area = @import("failure.zig");
 const access_area = @import("access.zig");
 const indices_area = @import("indices.zig");
 const memory_area = @import("memory.zig");
@@ -109,6 +110,10 @@ pub const Data = c.types.Data;
 
 // Document lifecycle.
 pub const Error = document_area.Error;
+pub const Failure = failure_area.Failure;
+pub const Frame = failure_area.Frame;
+pub const Call = failure_area.Call;
+pub const Rule = failure_area.Rule;
 pub const Input = document_area.Input;
 pub const check = document_area.check;
 pub const parse = document_area.parse;

@@ -24,17 +24,18 @@ pub const Load = struct {
         options.memory = zcgltf.memoryOptions(&load.gpa);
         var reader: zcgltf.FileReader = .{ .io = io, .limit = .init(1 << 20) };
         options.file = zcgltf.fileOptions(&reader);
+        var failure: zcgltf.Failure = .{};
 
-        const data = try zcgltf.parseFile(&options, load.path);
+        const data = try zcgltf.parseFile(&options, load.path, &failure);
         defer zcgltf.free(data);
-        try zcgltf.loadBuffers(&options, data, load.path);
-        try zcgltf.validate(data);
+        try zcgltf.loadBuffers(&options, data, load.path, &failure);
+        try zcgltf.validate(data, &failure);
         const positions = zcgltf.findAccessor(&data.meshes.?[0].primitives.?[0], .position, 0) orelse
             return error.Unread;
         var corner: [3]f32 = undefined;
         if (!zcgltf.readFloat(positions, 1, &corner)) return error.Unread;
         if (!std.mem.eql(f32, &corner, &.{ 1, 0, 0 })) return error.Misread;
-        const json = try zcgltf.writeAlloc(load.gpa, &options, data);
+        const json = try zcgltf.writeAlloc(load.gpa, &options, data, &failure);
         load.gpa.free(json);
     }
 

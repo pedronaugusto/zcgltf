@@ -3,6 +3,7 @@
 test {
     _ = @import("zcgltf.zig");
     _ = @import("document.zig");
+    _ = @import("failure.zig");
     _ = @import("access.zig");
     _ = @import("indices.zig");
     _ = @import("memory.zig");

@@ -117,9 +117,10 @@ const document = @import("document.zig");
 const test_asset_path = "tests/data/triangle.gltf";
 
 fn parseTestAsset(options: *const t.Options) !*t.Data {
-    const data = try document.parseFile(options, test_asset_path);
+    var failure: document.Failure = .{};
+    const data = try document.parseFile(options, test_asset_path, &failure);
     errdefer document.free(data);
-    try document.loadBuffers(options, data, test_asset_path);
+    try document.loadBuffers(options, data, test_asset_path, &failure);
     return data;
 }
 

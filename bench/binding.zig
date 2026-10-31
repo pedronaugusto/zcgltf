@@ -28,8 +28,9 @@ const Context = struct {
     fn parseZig(c: *Context, n: u64) error{Failed}!void {
         var options = std.mem.zeroes(zcgltf.Options);
         var nodes: usize = 0;
+        var failure: zcgltf.Failure = .{};
         for (0..n) |_| {
-            const data = zcgltf.parse(&options, .init(c.glb)) catch return error.Failed;
+            const data = zcgltf.parse(&options, .init(c.glb), &failure) catch return error.Failed;
             nodes += data.nodes_count;
             zcgltf.free(data);
         }
@@ -40,8 +41,9 @@ const Context = struct {
         var options = std.mem.zeroes(zcgltf.Options);
         options.memory = zcgltf.memoryOptions(&c.gpa);
         var nodes: usize = 0;
+        var failure: zcgltf.Failure = .{};
         for (0..n) |_| {
-            const data = zcgltf.parse(&options, .init(c.glb)) catch return error.Failed;
+            const data = zcgltf.parse(&options, .init(c.glb), &failure) catch return error.Failed;
             nodes += data.nodes_count;
             zcgltf.free(data);
         }
@@ -87,7 +89,8 @@ const Context = struct {
     }
 
     fn validateZig(c: *Context, n: u64) error{Failed}!void {
-        for (0..n) |_| zcgltf.validate(c.data) catch return error.Failed;
+        var failure: zcgltf.Failure = .{};
+        for (0..n) |_| zcgltf.validate(c.data, &failure) catch return error.Failed;
     }
 
     fn validateC(c: *Context, n: u64) error{Failed}!void {
@@ -153,10 +156,11 @@ pub fn main(init: std.process.Init) !void {
     const glb = try document(gpa);
     defer gpa.free(glb);
     var parse_options = std.mem.zeroes(zcgltf.Options);
-    const data = try zcgltf.parse(&parse_options, .init(glb));
+    var failure: zcgltf.Failure = .{};
+    const data = try zcgltf.parse(&parse_options, .init(glb), &failure);
     defer zcgltf.free(data);
-    try zcgltf.loadBuffers(&parse_options, data, null);
-    try zcgltf.validate(data);
+    try zcgltf.loadBuffers(&parse_options, data, null, &failure);
+    try zcgltf.validate(data, &failure);
     const out = try gpa.alloc(f32, vertex_count * 3);
     defer gpa.free(out);
     const out_indices = try gpa.alloc(u32, vertex_count);

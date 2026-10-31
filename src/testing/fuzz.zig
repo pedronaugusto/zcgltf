@@ -1,7 +1,7 @@
 //! The fuzz targets. Whatever bytes arrive as a document, parsing, loading,
 //! validating, reading every accessor back and writing the document out
-//! either refuse or succeed, and free all they allocated; an object the
-//! document holds always has its index. Each property mutates the seed
+//! either refuse, with one frame naming the call, or succeed, and free all
+//! they allocated; an object the document holds always has its index. Each property mutates the seed
 //! documents, and under `bay fuzz` Zig's fuzzer drives the same properties.
 const std = @import("std");
 const shakedown = @import("shakedown");
@@ -21,7 +21,8 @@ fn fromMemory(_: void, case: *shakedown.Case) !void {
     const gpa = std.testing.allocator;
     var options = std.mem.zeroes(zcgltf.Options);
     options.memory = zcgltf.memoryOptions(&gpa);
-    const data = zcgltf.parse(&options, .init(bytes)) catch return;
+    var failure: zcgltf.Failure = .{};
+    const data = zcgltf.parse(&options, .init(bytes), &failure) catch return refused(&failure, .parse);
     defer zcgltf.free(data);
     try exercise(gpa, &options, data, null);
 }
@@ -40,17 +41,19 @@ fn fromFile(files: *const Files, case: *shakedown.Case) !void {
     const gpa = std.testing.allocator;
     var options = std.mem.zeroes(zcgltf.Options);
     options.memory = zcgltf.memoryOptions(&gpa);
+    var failure: zcgltf.Failure = .{};
     var reader: zcgltf.FileReader = .{ .io = case.io(), .limit = .init(1 << 16) };
     options.file = zcgltf.fileOptions(&reader);
-    const data = zcgltf.parseFile(&options, files.path) catch return;
+    const data = zcgltf.parseFile(&options, files.path, &failure) catch return refused(&failure, .parse_file);
     defer zcgltf.free(data);
     try exercise(gpa, &options, data, files.path);
 }
 
 /// Everything a caller does with a document it was handed.
 fn exercise(gpa: std.mem.Allocator, options: *const zcgltf.Options, data: *zcgltf.Data, gltf_path: ?[:0]const u8) !void {
-    zcgltf.loadBuffers(options, data, gltf_path) catch return;
-    zcgltf.validate(data) catch return;
+    var failure: zcgltf.Failure = .{};
+    zcgltf.loadBuffers(options, data, gltf_path, &failure) catch return refused(&failure, .load_buffers);
+    zcgltf.validate(data, &failure) catch return refused(&failure, .validate);
     for (items(zcgltf.Accessor, data.accessors, data.accessors_count)) |*accessor| {
         var element: [16]f32 = undefined;
         var whole: [64]f32 = undefined;
@@ -75,11 +78,17 @@ fn exercise(gpa: std.mem.Allocator, options: *const zcgltf.Options, data: *zcglt
         for (items(zcgltf.AnimationChannel, animation.channels, animation.channels_count)) |*channel|
             _ = try zcgltf.animationIndexOf(animation, channel);
     }
-    const json = zcgltf.writeAlloc(gpa, options, data) catch |err| switch (err) {
+    const json = zcgltf.writeAlloc(gpa, options, data, &failure) catch |err| switch (err) {
         error.OutOfMemory => return err,
-        else => return,
+        else => return refused(&failure, .write),
     };
     gpa.free(json);
+}
+
+/// A refusal leaves one frame, naming the call that refused.
+fn refused(failure: *const zcgltf.Failure, call: zcgltf.Call) !void {
+    try std.testing.expectEqual(@as(usize, 1), failure.frames().len);
+    try std.testing.expectEqual(call, failure.frames()[0].call);
 }
 
 fn items(comptime T: type, many: ?[*]T, count: usize) []T {

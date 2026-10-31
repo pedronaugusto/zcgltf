@@ -106,19 +106,20 @@ test "every seed document parses, loads and validates" {
     const path = try std.testing.allocator.printSentinel(".zig-cache/tmp/{s}/doc.gltf", .{tmp.sub_path}, 0);
     defer std.testing.allocator.free(path);
     var options = std.mem.zeroes(zcgltf.Options);
+    var failure: zcgltf.Failure = .{};
 
     for ([_][]const u8{ triangle, triangle_glb, everything }) |document| {
-        const data = try zcgltf.parse(&options, .init(document));
+        const data = try zcgltf.parse(&options, .init(document), &failure);
         defer zcgltf.free(data);
-        try zcgltf.loadBuffers(&options, data, null);
-        try zcgltf.validate(data);
+        try zcgltf.loadBuffers(&options, data, null, &failure);
+        try zcgltf.validate(data, &failure);
         try std.testing.expect(data.buffers.?[0].data != null);
     }
     try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "doc.gltf", .data = triangle_file });
-    const data = try zcgltf.parseFile(&options, path);
+    const data = try zcgltf.parseFile(&options, path, &failure);
     defer zcgltf.free(data);
-    try zcgltf.loadBuffers(&options, data, path);
-    try zcgltf.validate(data);
+    try zcgltf.loadBuffers(&options, data, path, &failure);
+    try zcgltf.validate(data, &failure);
     var corner: [3]f32 = undefined;
     try std.testing.expect(zcgltf.readFloat(zcgltf.findAccessor(&data.meshes.?[0].primitives.?[0], .position, 0).?, 1, &corner));
     try std.testing.expectEqual([3]f32{ 1, 0, 0 }, corner);
@@ -126,10 +127,11 @@ test "every seed document parses, loads and validates" {
 
 test "the misaligned seed is refused, and cgltf reads its odd-addressed indices" {
     var options = std.mem.zeroes(zcgltf.Options);
-    const data = try zcgltf.parse(&options, .init(misaligned));
+    var failure: zcgltf.Failure = .{};
+    const data = try zcgltf.parse(&options, .init(misaligned), &failure);
     defer zcgltf.free(data);
-    try zcgltf.loadBuffers(&options, data, null);
-    try std.testing.expectError(error.InvalidGltf, zcgltf.validate(data));
+    try zcgltf.loadBuffers(&options, data, null, &failure);
+    try std.testing.expectError(error.InvalidGltf, zcgltf.validate(data, &failure));
     // The view is in its buffer, so the readers may run; under the C
     // sanitizer a misaligned load in cgltf stops the test.
     const indices = data.meshes.?[0].primitives.?[0].indices.?;

@@ -11,12 +11,13 @@ pub fn main(init: std.process.Init) !void {
     // --- README:usage ---
     var options = std.mem.zeroes(zcgltf.Options);
     options.memory = zcgltf.memoryOptions(&gpa);
+    var failure: zcgltf.Failure = .{};
 
     const path = "tests/data/triangle.gltf";
-    const data = try zcgltf.parseFile(&options, path);
+    const data = try zcgltf.parseFile(&options, path, &failure);
     defer zcgltf.free(data);
-    try zcgltf.loadBuffers(&options, data, path);
-    try zcgltf.validate(data);
+    try zcgltf.loadBuffers(&options, data, path, &failure);
+    try zcgltf.validate(data, &failure);
 
     const prim = &data.meshes.?[0].primitives.?[0];
     const positions = zcgltf.findAccessor(prim, .position, 0) orelse

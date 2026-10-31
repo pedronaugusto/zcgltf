@@ -269,12 +269,15 @@ The scalar typedefs are the one table, because `Bool32` cannot be derived
 from `cgltf_bool`; each row is verified against the real typedef.
 
 The idiomatic layer folds `cgltf_result` into one `Error` set through
-`check`; values that are answers (a count, an index) stay values. Wrappers
-take and return slices and never ask for a length a slice knows. Functions
-are re-exported under the prefix-stripped camelCase name (`parseFile` for
-`cgltf_parse_file`). A new declaration is a mirror or an extern, a wrapper
-in its area, a re-export, and a test that pins a value; `ci/coverage.zig`
-fails an extern no wrapper calls.
+`check`, which also pushes a frame onto the caller's `Failure`: the call,
+the rule (cgltf's result, or the check zcgltf runs first: a data URI's
+claim, §3.6.2.4's alignments) and the index of the object it names, since
+cgltf's result alone names neither. Values that are answers (a count, an
+index) stay values. Wrappers take and return slices and never ask for a
+length a slice knows. Functions are re-exported under the prefix-stripped
+camelCase name (`parseFile` for `cgltf_parse_file`). A new declaration is a
+mirror or an extern, a wrapper in its area, a re-export, and a test that
+pins a value; `ci/coverage.zig` fails an extern no wrapper calls.
 
 `build.zig.zon`'s version is the version's one home; `version()` reports it
 through the build's options module.

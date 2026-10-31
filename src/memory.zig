@@ -69,12 +69,13 @@ test memoryOptions {
     // through the adapter is also the balance proof.
     var options = std.mem.zeroes(t.Options);
     options.memory = memoryOptions(&std.testing.allocator);
+    var failure: document.Failure = .{};
 
     const path = "tests/data/triangle.gltf";
-    const data = try document.parseFile(&options, path);
+    const data = try document.parseFile(&options, path, &failure);
     defer document.free(data);
-    try document.loadBuffers(&options, data, path);
-    try document.validate(data);
+    try document.loadBuffers(&options, data, path, &failure);
+    try document.validate(data, &failure);
     try std.testing.expectEqual(@as(usize, 2), data.accessors_count);
 }
 
@@ -84,16 +85,17 @@ test freeThrough {
     // the test on a leak or a bad free, which is what proves it.
     var options = std.mem.zeroes(t.Options);
     options.memory = memoryOptions(&std.testing.allocator);
+    var failure: document.Failure = .{};
 
     // "zcgltf" in base64, decoded into its 6 bytes.
-    const decoded = try document.loadBufferBase64(&options, 6, "emNnbHRm");
+    const decoded = try document.loadBufferBase64(&options, 6, "emNnbHRm", &failure);
     try std.testing.expectEqualStrings("zcgltf", decoded);
     freeThrough(&options.memory, decoded.ptr);
 
     // With no hooks installed the same call routes to cgltf's own
     // allocator, and `freeThrough` must reach `std.c.free` instead.
     var plain = std.mem.zeroes(t.Options);
-    const c_owned = try document.loadBufferBase64(&plain, 6, "emNnbHRm");
+    const c_owned = try document.loadBufferBase64(&plain, 6, "emNnbHRm", &failure);
     try std.testing.expectEqualStrings("zcgltf", c_owned);
     freeThrough(&plain.memory, c_owned.ptr);
 }

@@ -17,12 +17,13 @@ const zcgltf = @import("zcgltf");
 
 var options = std.mem.zeroes(zcgltf.Options);
 options.memory = zcgltf.memoryOptions(&gpa);
+var failure: zcgltf.Failure = .{};
 
 const path = "tests/data/triangle.gltf";
-const data = try zcgltf.parseFile(&options, path);
+const data = try zcgltf.parseFile(&options, path, &failure);
 defer zcgltf.free(data);
-try zcgltf.loadBuffers(&options, data, path);
-try zcgltf.validate(data);
+try zcgltf.loadBuffers(&options, data, path, &failure);
+try zcgltf.validate(data, &failure);
 
 const prim = &data.meshes.?[0].primitives.?[0];
 const positions = zcgltf.findAccessor(prim, .position, 0) orelse
@@ -68,9 +69,10 @@ zcgltf's one dependency is [aegis](https://github.com/pedronaugusto/aegis).
   `BufferView`), with optionals where upstream documents a field as
   omittable. A compile-time check fails the build if a layout, signature or
   enumerator drifts from the headers, or if a header function is not bound.
-- An idiomatic layer: one `Error` set for `cgltf_result`, slices in and out,
-  and one `indexOf` for every object type, returning an index branded with
-  its type.
+- An idiomatic layer: one `Error` set for `cgltf_result`, each refusal
+  pushing a frame onto the caller's `Failure` that names the call, the rule
+  and the object it refused, slices in and out, and one `indexOf` for every
+  object type, returning an index branded with its type.
 - Documents are untrusted input. `parse` takes an `Input`; a buffer size a
   data URI cannot encode, an accessor index past its count, a buffer view
   running past its buffer, an accessor misaligned for its component type

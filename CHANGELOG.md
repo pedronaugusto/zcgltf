@@ -7,6 +7,21 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 
 ## [Unreleased]
 
+### Breaking
+
+- `parse`, `parseFile`, `loadBuffers`, `loadBufferBase64`, `validate`,
+  `writeFile` and `writeAlloc` take a `*Failure` last, and `check` takes the
+  `*Failure` and the `Call` before the result. A refusal pushes one `Frame`:
+  the call, the rule (cgltf's result, or the check zcgltf runs before cgltf)
+  and the index of the object the rule names. `validate` names the
+  accessor it refuses for §3.6.2.4 and `loadBuffers` the buffer whose data
+  URI claims more than it encodes, where cgltf reported `InvalidGltf` or
+  `IoError` alone.
+
+### Added
+
+- `Failure`, `Frame`, `Call` and `Rule`.
+
 ### Changed
 
 - zcgltf depends on [aegis](https://github.com/pedronaugusto/aegis) 0.2.4.
