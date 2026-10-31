@@ -24,10 +24,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   with `deinit`: `bytes` is the slice it returned before, released through
   the hooks it was allocated with, kept in the value, where the caller had
   to pass the same options to `freeThrough`.
+- `writeFile(allocator, io, dir, sub_path, options, data, failure)` writes
+  through `std.Io` to `sub_path` in `dir`, where it took a `[:0]const u8`
+  path. It no longer calls `cgltf_write_file`: the JSON is serialized on the
+  caller's allocator and the GLB assembled in Zig, written beside the
+  destination and renamed over it once synced. A GLB whose sizes do not fit
+  their u32 is refused as `error.TooLargeForGlb`, naming the size.
 
 ### Added
 
 - `Failure`, `Frame`, `Object`, `Call` and `Rule`.
+- `WriteError`, what `writeFile` refuses with.
 - `Document` and `Decoded`.
 
 ### Changed
@@ -41,6 +48,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   `parse`, `parseFile`, `loadBuffers` and `loadBufferBase64` as parsers, so
   preflight's report counts all four: it found one, then three of four
   fuzzed.
+
+### Fixed
+
+- Writing a file went through `cgltf_write_file`, which left its `malloc`
+  unchecked, leaked its buffer when `fopen` failed, underflowed `actual - 1`
+  when the size query returned 0, ignored `fwrite` and `fclose`, and
+  truncated a GLB's sizes to `uint32_t` (cgltf_write.h:1204-1268). A
+  refused write leaves the destination old or new and whole, never torn,
+  and every refusal, a short write or a failed sync or rename among them,
+  is a frame.
+- `writeAlloc` returned a refused allocation with no frame; it pushes
+  `out_of_memory`.
 
 ## [0.2.0] - 2026-10-25
 

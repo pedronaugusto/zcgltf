@@ -2,8 +2,11 @@
 
 const t = @import("types.zig");
 
-/// Writes the document to `path` through `options.file`; `.type = .glb`
-/// emits JSON and the bin chunk in one container.
+/// Upstream's file writer (cgltf_write.h:1245), which `writeFile` replaces:
+/// it bypasses `options.memory` and `options.file`, leaves `malloc`
+/// unchecked, leaks when `fopen` fails, underflows `actual - 1` when the size
+/// query returns 0, ignores `fwrite` and `fclose`, and writes GLB sizes as
+/// truncated `uint32_t`s in host byte order, assumed little-endian.
 // aegis: boundary: cgltf_write.h's function; src/testing/abi.zig holds this signature to the header at compile time
 pub extern fn cgltf_write_file(options: *const t.Options, path: [*:0]const u8, data: *const t.Data) t.Result;
 

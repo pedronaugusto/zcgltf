@@ -47,6 +47,13 @@ pub const Rule = enum {
     /// §3.6.2.4: a vertex attribute's elements are not 4 bytes apart or a
     /// multiple of it; `object` is its accessor.
     attribute_stride_misaligned,
+    /// glTF 2.0 §4.4: the JSON chunk, padded to 4 bytes, is longer than the
+    /// u32 its chunk header gives it.
+    glb_json_chunk_past_u32,
+    /// §4.4: the bin chunk, padded to 4 bytes, is longer than its u32.
+    glb_bin_chunk_past_u32,
+    /// §4.4: the whole GLB is longer than the u32 its header gives it.
+    glb_length_past_u32,
 };
 
 /// The object a rule names: its kind and its index in the document's array
@@ -121,8 +128,8 @@ pub fn check(failure: *Failure, call: Call, result: t.Result) Error!void {
 }
 
 /// A refusal of zcgltf's own: a frame naming `call`, `rule` and `object`,
-/// and `e`.
-pub fn refuse(failure: *Failure, call: Call, rule: Rule, object: Object, e: Error) Error {
+/// and `e`, from `Error` or a caller's wider set.
+pub fn refuse(failure: *Failure, call: Call, rule: Rule, object: Object, e: anytype) @TypeOf(e) {
     aegis.assert.invariant(object.kind != .none or object.index == 0, "a frame on the whole call carries no index");
     failure.push(.{ .call = call, .rule = rule, .object = object });
     return e;

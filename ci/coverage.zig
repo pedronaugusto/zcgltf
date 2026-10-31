@@ -6,9 +6,12 @@ const std = @import("std");
 const aegis = @import("aegis");
 const Io = std.Io;
 
+const Excuse = struct { name: []const u8, reason: []const u8 };
+
 /// Externs the idiomatic layer leaves to `zcgltf.c`, each with its reason.
-const excused = [_]struct { name: []const u8, reason: []const u8 }{
+const excused = [_]Excuse{
     .{ .name = "cgltf_copy_extras_json", .reason = "deprecated upstream; Extras.data carries the same span" },
+    .{ .name = "cgltf_write_file", .reason = "writeFile replaces it; src/c/write.zig names its defects" },
 };
 
 /// The largest source file read.
@@ -25,7 +28,7 @@ pub fn main(init: std.process.Init) !u8 {
     // src/c.zig and src/c/ are the declarations; src/testing/ is the oracle.
     try collect(a, io, "src", .called, &called);
     var findings: std.ArrayList(u8) = .empty;
-    try judge(a, declared, called, &findings);
+    try judge(a, &excused, declared, called, &findings);
     if (findings.items.len == 0) return 0;
     var buffer: [4096]u8 = undefined;
     var stderr = Io.File.stderr().writer(io, &buffer);
@@ -89,21 +92,24 @@ fn identifier(text: []const u8) []const u8 {
 
 /// Appends a line for every extern with no caller and no excuse, and for
 /// every excuse that names an extern which is called or does not exist.
-fn judge(a: std.mem.Allocator, declared: Names, called: Names, findings: *std.ArrayList(u8)) !void {
+fn judge(a: std.mem.Allocator, excuses: []const Excuse, declared: Names, called: Names, findings: *std.ArrayList(u8)) !void {
     for (declared.keys()) |name| {
-        if (called.contains(name) or isExcused(name)) continue;
+        if (called.contains(name) or isExcused(excuses, name)) continue;
         try findings.print(a, "{s}: an extern with no idiomatic caller and no excuse in ci/coverage.zig\n", .{name});
     }
-    for (excused) |e| {
+    for (excuses) |e| {
         if (!declared.contains(e.name)) try findings.print(a, "{s}: excused, but src/c/ declares no such extern\n", .{e.name});
         if (called.contains(e.name)) try findings.print(a, "{s}: excused, but the idiomatic layer calls it\n", .{e.name});
     }
 }
 
-fn isExcused(name: []const u8) bool {
-    for (excused) |e| if (std.mem.eql(u8, e.name, name)) return true;
+fn isExcused(excuses: []const Excuse, name: []const u8) bool {
+    for (excuses) |e| if (std.mem.eql(u8, e.name, name)) return true;
     return false;
 }
+
+/// One excuse, so the tests below do not move with `excused`.
+const test_excuses = [_]Excuse{.{ .name = "cgltf_copy_extras_json", .reason = "deprecated upstream" }};
 
 test "an extern needs a caller or an excuse, and an excuse needs a stranded extern" {
     const a = std.testing.allocator;
@@ -115,7 +121,7 @@ test "an extern needs a caller or an excuse, and an excuse needs a stranded exte
     try mentions(a, "    return c.document.cgltf_parse(x); // cgltf_free is named here only\n", &called);
     var findings: std.ArrayList(u8) = .empty;
     defer findings.deinit(a);
-    try judge(a, declared, called, &findings);
+    try judge(a, &test_excuses, declared, called, &findings);
     try std.testing.expectEqualStrings("cgltf_free: an extern with no idiomatic caller and no excuse in ci/coverage.zig\n", findings.items);
 }
 
@@ -129,6 +135,6 @@ test "an excuse for an extern the layer calls is refused" {
     try mentions(a, "_ = cgltf_copy_extras_json;\n", &called);
     var findings: std.ArrayList(u8) = .empty;
     defer findings.deinit(a);
-    try judge(a, declared, called, &findings);
+    try judge(a, &test_excuses, declared, called, &findings);
     try std.testing.expectEqualStrings("cgltf_copy_extras_json: excused, but the idiomatic layer calls it\n", findings.items);
 }

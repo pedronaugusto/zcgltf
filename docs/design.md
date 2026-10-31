@@ -154,15 +154,20 @@ has the same reads.
   Windows, and sizes files with `long`-returning `ftell` outside MSVC
   (`cgltf.h:1060`), so a `.glb` over 2 GiB fails. `fileOptions` replaces it
   with `std.Io`: UTF-8 paths and 64-bit sizes on every toolchain.
-- **The writer** allocates with `malloc` and opens with `fopen`
-  (`cgltf_write.h:1248`, `1253`), reaching neither `options.memory` nor
-  `options.file`; `writeAlloc` serializes through a Zig allocator instead.
-  It has no handling for `EXT_meshopt_compression`, so a document parsed
-  from a compressed asset writes back without the extension.
+- **The file writer, `cgltf_write_file`** (`cgltf_write.h:1245`), has the
+  defects its doc comment in `src/c/write.zig` names. `writeFile` replaces
+  it: the JSON serialized on the caller's allocator, the GLB assembled in
+  Zig (glTF 2.0 §4.4), a size past its u32 refused with a rule naming it,
+  and the file written through `std.Io` beside its destination, synced and
+  renamed over it, so a refused write leaves the destination old, or new
+  and whole, never torn.
+  The extern stays in `zcgltf.c`, excused in `ci/coverage.zig`. The writer
+  has no handling for `EXT_meshopt_compression`, so a document parsed from
+  a compressed asset writes back without the extension.
 - **Deprecated upstream:** `cgltf_copy_extras_json` (`cgltf.h:886`), bound
   but not wrapped, since `Extras.data` carries the same span; `Extras`'s
   `start_offset` and `end_offset` (`cgltf.h:263`, `264`), mirrored because a
-  mirror must be whole. `ci/coverage.zig` holds the one excused extern.
+  mirror must be whole. `ci/coverage.zig` excuses it.
 - **Draco** (`KHR_draco_mesh_compression`) is parsed as metadata only;
   upstream ships no Draco decoder.
 - **An IDE-only block** (`cgltf.h:919`) defines the implementation macros
@@ -220,9 +225,8 @@ Nothing in zcgltf or cgltf is process-wide. cgltf's hooks live in
   `io_error`.
 - Both adapters capture a pointer, which must outlive every use of the
   options, the final `deinit` of the document included.
-- The exceptions are upstream's: `writeFile` uses `malloc` and `fopen`, and
-  a document parsed without `memoryOptions` or `fileOptions` uses cgltf's
-  `malloc`/`free` and `fopen` defaults.
+- The exception is upstream's: a document parsed without `memoryOptions`
+  or `fileOptions` uses cgltf's `malloc`/`free` and `fopen` defaults.
 
 ## The ABI check
 
