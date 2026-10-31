@@ -254,11 +254,11 @@ export, a function no extern binds) and require it to name the drift. They
 are comptime tests, so they hold for every target the gate compiles for,
 each with the headers laid out for that target.
 
-Two caller shapes, a float after more than six integer-class parameters
-and a small all-float struct returned by value, were measured miscompiled
-by Zig 0.16.0 in zmeshopt's CI (2026-09-02). cgltf's surface has neither, so
-zcgltf has no forwarding shim, and the check pins both counts at zero: a
-re-vendor that brings one is refused.
+The check also counts two caller shapes, a float after more than six
+integer-class parameters and a small all-float struct returned by value,
+which zmeshopt's `docs/design.md` records as miscompiled and dodges with a
+forwarding shim. cgltf's surface has neither, so zcgltf has no shim, and
+both counts are pinned at zero: a re-vendor that brings one is refused.
 
 ## Binding conventions
 
@@ -303,16 +303,18 @@ host:
 
 `Document.deinit` releases every non-null `view.data` through
 `memory.free_func` (`cgltf.h:1875`), so decoded bytes are allocated through
-the document's own `MemoryOptions` and never freed by the caller. A caller-set `Buffer.data`
-marked `.memory_free` is released the same way (`cgltf.h:1890`). zmeshopt's
-`tests/interop.zig` runs this contract end to end against a released zcgltf.
+the document's own `MemoryOptions` and never freed by the caller. A
+caller-set `Buffer.data` marked `.memory_free` is released the same way
+(`cgltf.h:1890`). zmeshopt's `tests/interop.zig` runs this contract end to
+end against a released zcgltf.
 
 ## Testing
 
 `bay test` runs preflight's gate: formatting, the layer map, glint with the
-family's gated rules (aegis's A001 to A006 among them), the documentation
-region, test imports, package paths, the version and the changelog, the
-checks in `ci/`, a consumer build with fetching off, then the suite twice,
+rules `ci/preflight.json` gates (aegis's A001 to A006 among them), the
+documentation region, test imports, package paths, the version and the
+changelog, the checks in `ci/`, a consumer build with fetching off, then the
+suite twice,
 against the C under Zig's undefined-behaviour sanitizer and without it:
 
 - the ABI check and its drift proofs, and the vendor test;
