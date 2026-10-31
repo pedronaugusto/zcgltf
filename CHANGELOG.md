@@ -13,10 +13,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   `writeFile` and `writeAlloc` take a `*Failure` last, and `check` takes the
   `*Failure` and the `Call` before the result. A refusal pushes one `Frame`:
   the call, the rule (cgltf's result, or the check zcgltf runs before cgltf)
-  and the index of the object the rule names. `validate` names the
-  accessor it refuses for §3.6.2.4 and `loadBuffers` the buffer whose data
-  URI claims more than it encodes, where cgltf reported `InvalidGltf` or
-  `IoError` alone.
+  and the object the rule names, an `Object` holding its kind and index or
+  `none` for the call as a whole. `validate` names the accessor it refuses
+  for §3.6.2.4 and `loadBuffers` the buffer whose data URI claims more than
+  it encodes, where cgltf reported `InvalidGltf` or `IoError` alone.
 - `parse` and `parseFile` return a `Document`, which the caller owns and
   frees with `deinit`; `free` is gone. Its `data` is the `*Data` they
   returned before.
@@ -27,7 +27,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 
 ### Added
 
-- `Failure`, `Frame`, `Call` and `Rule`.
+- `Failure`, `Frame`, `Object`, `Call` and `Rule`.
 - `Document` and `Decoded`.
 
 ### Changed

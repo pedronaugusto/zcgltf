@@ -278,9 +278,9 @@ from `cgltf_bool`; each row is verified against the real typedef.
 The idiomatic layer folds `cgltf_result` into one `Error` set through
 `check`, which also pushes a frame onto the caller's `Failure`: the call,
 the rule (cgltf's result, or the check zcgltf runs first: a data URI's
-claim, §3.6.2.4's alignments) and the index of the object it names, since
-cgltf's result alone names neither. Values that are answers (a count, an
-index) stay values. Wrappers take and return slices and never ask for a
+claim, §3.6.2.4's alignments) and the object it names by kind and index,
+since cgltf's result alone names neither. Values that are answers (a count,
+an index) stay values. Wrappers take and return slices and never ask for a
 length a slice knows. Functions are re-exported under the prefix-stripped
 camelCase name (`parseFile` for `cgltf_parse_file`). A new declaration is a
 mirror or an extern, a wrapper in its area, a re-export, and a test that

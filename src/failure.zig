@@ -30,7 +30,7 @@ pub const Rule = enum {
     out_of_memory,
     legacy_gltf,
     /// A base64 data URI claims more bytes than its text encodes; `object`
-    /// is the buffer.
+    /// is the buffer, or `none` for `loadBufferBase64`'s text.
     claim_past_encoding,
     /// glTF 2.0.1 §3.6.2.4: an accessor's offset into its view is not a
     /// multiple of its component size; `object` is the accessor.
@@ -49,14 +49,34 @@ pub const Rule = enum {
     attribute_stride_misaligned,
 };
 
+/// The object a rule names: its kind and its index in the document's array
+/// of that kind, or `none` for a rule on the call as a whole. Built only
+/// through `none`, `accessor` and `buffer`; the fields are read, not set.
+pub const Object = struct {
+    pub const aegis_public_frame = true;
+    kind: Kind = .none,
+    /// Meaningful only when `kind` is not `none`, and 0 when it is.
+    index: u64 = 0,
+
+    pub const Kind = enum { none, accessor, buffer };
+
+    pub const none: Object = .{};
+
+    pub fn accessor(index: usize) Object {
+        return .{ .kind = .accessor, .index = index };
+    }
+
+    pub fn buffer(index: usize) Object {
+        return .{ .kind = .buffer, .index = index };
+    }
+};
+
 /// One refusal.
 pub const Frame = struct {
     pub const aegis_public_frame = true;
     call: Call,
     rule: Rule,
-    /// The index of the object `rule` names, in the document's array of
-    /// its kind; 0 for a rule on the call as a whole.
-    object: u64 = 0,
+    object: Object = .none,
 };
 
 /// What refused, oldest first. Four frames are kept, and a fifth sets
@@ -102,7 +122,8 @@ pub fn check(failure: *Failure, call: Call, result: t.Result) Error!void {
 
 /// A refusal of zcgltf's own: a frame naming `call`, `rule` and `object`,
 /// and `e`.
-pub fn refuse(failure: *Failure, call: Call, rule: Rule, object: usize, e: Error) Error {
+pub fn refuse(failure: *Failure, call: Call, rule: Rule, object: Object, e: Error) Error {
+    aegis.assert.invariant(object.kind != .none or object.index == 0, "a frame on the whole call carries no index");
     failure.push(.{ .call = call, .rule = rule, .object = object });
     return e;
 }
@@ -131,4 +152,12 @@ test "every failure result has its own rule" {
         try std.testing.expect(refused);
         try std.testing.expectEqualStrings(name, @tagName(failure.frames()[0].rule));
     }
+}
+
+test "a frame on the whole call is not a frame on the object at index 0" {
+    const whole: Frame = .{ .call = .validate, .rule = .invalid_gltf };
+    const first: Frame = .{ .call = .validate, .rule = .invalid_gltf, .object = .accessor(0) };
+    try std.testing.expect(!std.meta.eql(whole, first));
+    try std.testing.expect(!std.meta.eql(Object.accessor(0), Object.buffer(0)));
+    try std.testing.expect(std.meta.eql(whole.object, Object.none));
 }

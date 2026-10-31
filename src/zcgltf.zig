@@ -112,6 +112,7 @@ pub const Data = c.types.Data;
 pub const Error = document_area.Error;
 pub const Failure = failure_area.Failure;
 pub const Frame = failure_area.Frame;
+pub const Object = failure_area.Object;
 pub const Call = failure_area.Call;
 pub const Rule = failure_area.Rule;
 pub const Input = document_area.Input;

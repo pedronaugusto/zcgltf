@@ -81,7 +81,7 @@ pub fn parseFile(options: *const t.Options, path: [:0]const u8, failure: *Failur
 pub fn loadBuffers(options: *const t.Options, data: *t.Data, gltf_path: ?[:0]const u8, failure: *Failure) Error!void {
     const buffers: []const t.Buffer = if (data.buffers) |many| many[0..data.buffers_count] else &.{};
     for (buffers, 0..) |*buffer, i| {
-        if (!claimFits(buffer)) return failure_.refuse(failure, .load_buffers, .claim_past_encoding, i, error.IoError);
+        if (!claimFits(buffer)) return failure_.refuse(failure, .load_buffers, .claim_past_encoding, .buffer(i), error.IoError);
     }
     try check(failure, .load_buffers, c.document.cgltf_load_buffers(options, data, if (gltf_path) |p| p.ptr else null));
 }
@@ -101,7 +101,7 @@ fn claimFits(buffer: *const t.Buffer) bool {
 /// The caller owns the result and releases it with `deinit`, which frees
 /// through the hooks `options.memory` held at the call.
 pub fn loadBufferBase64(options: *const t.Options, size: usize, base64: [:0]const u8, failure: *Failure) Error!Decoded {
-    if (base64Capacity(base64.len).exceeds(size)) return failure_.refuse(failure, .load_buffer_base64, .claim_past_encoding, 0, error.IoError);
+    if (base64Capacity(base64.len).exceeds(size)) return failure_.refuse(failure, .load_buffer_base64, .claim_past_encoding, .none, error.IoError);
     var out: ?*anyopaque = null;
     try check(failure, .load_buffer_base64, c.document.cgltf_load_buffer_base64(options, size, base64.ptr, &out));
     const block = out orelse aegis.assert.never("cgltf_load_buffer_base64 succeeded without a block");
@@ -151,7 +151,7 @@ fn checkAlignment(data: *const t.Data, failure: *Failure) Error!void {
             if (view.stride % size != 0) break :misaligned .view_stride_misaligned;
             continue;
         };
-        return failure_.refuse(failure, .validate, rule, i, error.InvalidGltf);
+        return failure_.refuse(failure, .validate, rule, .accessor(i), error.InvalidGltf);
     }
     const meshes = if (data.meshes) |list| list[0..data.meshes_count] else &.{};
     for (meshes) |*mesh| {
@@ -179,7 +179,7 @@ fn checkVertexAttributes(data: *const t.Data, list: ?[*]t.Attribute, count: usiz
         else
             continue;
         // cgltf resolved the attribute's accessor into the document's own.
-        return failure_.refuse(failure, .validate, rule, c.index.cgltf_accessor_index(data, accessor), error.InvalidGltf);
+        return failure_.refuse(failure, .validate, rule, .accessor(c.index.cgltf_accessor_index(data, accessor)), error.InvalidGltf);
     }
 }
 
@@ -271,12 +271,12 @@ test "a data URI claiming more than it encodes is refused before the claim is al
     const six = "{\"byteLength\":6,\"uri\":\"data:application/octet-stream;base64,emNnbHRm\"}";
     const seven = "{\"byteLength\":7,\"uri\":\"data:application/octet-stream;base64,emNnbHRm\"}";
     const huge = "{\"byteLength\":1099511627776,\"uri\":\"data:application/octet-stream;base64,emNnbHRm\"}";
-    const claims = [_]struct { buffers: []const u8, refused: ?u64 }{
+    const claims = [_]struct { buffers: []const u8, refused: ?failure_.Object }{
         .{ .buffers = six, .refused = null },
-        .{ .buffers = seven, .refused = 0 },
-        .{ .buffers = huge, .refused = 0 },
+        .{ .buffers = seven, .refused = .buffer(0) },
+        .{ .buffers = huge, .refused = .buffer(0) },
         // The frame names the buffer that claims too much.
-        .{ .buffers = six ++ "," ++ seven, .refused = 1 },
+        .{ .buffers = six ++ "," ++ seven, .refused = .buffer(1) },
     };
     for (claims) |claim| {
         var failure: Failure = .{};
@@ -306,9 +306,9 @@ test "an accessor misaligned for its component type is refused before cgltf read
     const documents = [_]struct { json: []const u8, refused: ?failure_.Frame }{
         .{ .json = "{\"asset\":{\"version\":\"2.0\"},\"accessors\":[" ++ short ++ "]," ++ tail, .refused = null },
         // The second accessor, a u16 one byte into its view.
-        .{ .json = "{\"asset\":{\"version\":\"2.0\"},\"accessors\":[" ++ short ++ ",{\"bufferView\":0,\"byteOffset\":1,\"componentType\":5123,\"count\":1,\"type\":\"SCALAR\"}]," ++ tail, .refused = .{ .call = .validate, .rule = .accessor_offset_misaligned, .object = 1 } },
-        .{ .json = "{\"asset\":{\"version\":\"2.0\"},\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":1,\"type\":\"SCALAR\"}],\"bufferViews\":[{\"buffer\":0,\"byteOffset\":2,\"byteLength\":4}],\"buffers\":[{\"byteLength\":8}]}", .refused = .{ .call = .validate, .rule = .view_offset_misaligned } },
-        .{ .json = "{\"asset\":{\"version\":\"2.0\"},\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":1,\"type\":\"SCALAR\"}],\"bufferViews\":[{\"buffer\":0,\"byteLength\":8,\"byteStride\":6}],\"buffers\":[{\"byteLength\":8}]}", .refused = .{ .call = .validate, .rule = .view_stride_misaligned } },
+        .{ .json = "{\"asset\":{\"version\":\"2.0\"},\"accessors\":[" ++ short ++ ",{\"bufferView\":0,\"byteOffset\":1,\"componentType\":5123,\"count\":1,\"type\":\"SCALAR\"}]," ++ tail, .refused = .{ .call = .validate, .rule = .accessor_offset_misaligned, .object = .accessor(1) } },
+        .{ .json = "{\"asset\":{\"version\":\"2.0\"},\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":1,\"type\":\"SCALAR\"}],\"bufferViews\":[{\"buffer\":0,\"byteOffset\":2,\"byteLength\":4}],\"buffers\":[{\"byteLength\":8}]}", .refused = .{ .call = .validate, .rule = .view_offset_misaligned, .object = .accessor(0) } },
+        .{ .json = "{\"asset\":{\"version\":\"2.0\"},\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":1,\"type\":\"SCALAR\"}],\"bufferViews\":[{\"buffer\":0,\"byteLength\":8,\"byteStride\":6}],\"buffers\":[{\"byteLength\":8}]}", .refused = .{ .call = .validate, .rule = .view_stride_misaligned, .object = .accessor(0) } },
     };
     for (documents) |document| {
         var failure: Failure = .{};
@@ -330,11 +330,11 @@ test "a vertex attribute whose elements are not 4-byte aligned is refused" {
         // Three-byte colors, each element padded to four by the stride.
         .{ .json = head ++ "\"meshes\":[{\"primitives\":[{\"attributes\":{\"COLOR_0\":0}}]}],\"accessors\":[" ++ color ++ "}],\"bufferViews\":[{\"buffer\":0,\"byteLength\":8,\"byteStride\":4}]}", .refused = null },
         // The same, tightly packed: the second element starts at byte 3.
-        .{ .json = head ++ "\"meshes\":[{\"primitives\":[{\"attributes\":{\"COLOR_0\":0}}]}],\"accessors\":[" ++ color ++ "}],\"bufferViews\":[{\"buffer\":0,\"byteLength\":6}]}", .refused = .{ .call = .validate, .rule = .attribute_stride_misaligned } },
+        .{ .json = head ++ "\"meshes\":[{\"primitives\":[{\"attributes\":{\"COLOR_0\":0}}]}],\"accessors\":[" ++ color ++ "}],\"bufferViews\":[{\"buffer\":0,\"byteLength\":6}]}", .refused = .{ .call = .validate, .rule = .attribute_stride_misaligned, .object = .accessor(0) } },
         // Aligned for its u16 components, not to four.
-        .{ .json = head ++ "\"meshes\":[{\"primitives\":[{\"attributes\":{\"TEXCOORD_0\":0}}]}],\"accessors\":[{\"bufferView\":0,\"byteOffset\":2,\"componentType\":5123,\"normalized\":true,\"count\":1,\"type\":\"VEC2\"}],\"bufferViews\":[{\"buffer\":0,\"byteLength\":8}]}", .refused = .{ .call = .validate, .rule = .attribute_offset_misaligned } },
+        .{ .json = head ++ "\"meshes\":[{\"primitives\":[{\"attributes\":{\"TEXCOORD_0\":0}}]}],\"accessors\":[{\"bufferView\":0,\"byteOffset\":2,\"componentType\":5123,\"normalized\":true,\"count\":1,\"type\":\"VEC2\"}],\"bufferViews\":[{\"buffer\":0,\"byteLength\":8}]}", .refused = .{ .call = .validate, .rule = .attribute_offset_misaligned, .object = .accessor(0) } },
         // A morph target's attribute, the second accessor, two bytes into its view.
-        .{ .json = head ++ "\"meshes\":[{\"primitives\":[{\"attributes\":{\"COLOR_0\":0},\"targets\":[{\"COLOR_0\":1}]}]}],\"accessors\":[" ++ color ++ "}," ++ color ++ ",\"byteOffset\":2}],\"bufferViews\":[{\"buffer\":0,\"byteLength\":12,\"byteStride\":4}]}", .refused = .{ .call = .validate, .rule = .attribute_offset_misaligned, .object = 1 } },
+        .{ .json = head ++ "\"meshes\":[{\"primitives\":[{\"attributes\":{\"COLOR_0\":0},\"targets\":[{\"COLOR_0\":1}]}]}],\"accessors\":[" ++ color ++ "}," ++ color ++ ",\"byteOffset\":2}],\"bufferViews\":[{\"buffer\":0,\"byteLength\":12,\"byteStride\":4}]}", .refused = .{ .call = .validate, .rule = .attribute_offset_misaligned, .object = .accessor(1) } },
     };
     for (documents) |document| {
         var failure: Failure = .{};
