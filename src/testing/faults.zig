@@ -26,8 +26,9 @@ pub const Load = struct {
         options.file = zcgltf.fileOptions(&reader);
         var failure: zcgltf.Failure = .{};
 
-        const data = try zcgltf.parseFile(&options, load.path, &failure);
-        defer zcgltf.free(data);
+        const parsed = try zcgltf.parseFile(&options, load.path, &failure);
+        defer parsed.deinit();
+        const data = parsed.data;
         try zcgltf.loadBuffers(&options, data, load.path, &failure);
         try zcgltf.validate(data, &failure);
         const positions = zcgltf.findAccessor(&data.meshes.?[0].primitives.?[0], .position, 0) orelse

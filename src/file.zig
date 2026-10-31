@@ -137,8 +137,9 @@ test fileOptions {
     var failure: document.Failure = .{};
 
     const path = "tests/data/triangle.gltf";
-    const data = try document.parseFile(&options, path, &failure);
-    defer document.free(data);
+    const parsed = try document.parseFile(&options, path, &failure);
+    defer parsed.deinit();
+    const data = parsed.data;
     try document.loadBuffers(&options, data, path, &failure);
     try document.validate(data, &failure);
     try std.testing.expectEqual(@as(usize, 1), data.meshes_count);
@@ -186,8 +187,9 @@ test "the reader refuses a read past the file's end, or over its limit, before a
         reader.refusals.reset();
         var failure: document.Failure = .{};
         try bufferDocument(tmp.dir, case.length);
-        const data = try document.parseFile(&options, path, &failure);
-        defer document.free(data);
+        const parsed = try document.parseFile(&options, path, &failure);
+        defer parsed.deinit();
+        const data = parsed.data;
         const before = counting.total_bytes;
         const loaded = document.loadBuffers(&options, data, path, &failure);
         const refused = case.refused orelse {

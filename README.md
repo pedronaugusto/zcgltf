@@ -20,8 +20,9 @@ options.memory = zcgltf.memoryOptions(&gpa);
 var failure: zcgltf.Failure = .{};
 
 const path = "tests/data/triangle.gltf";
-const data = try zcgltf.parseFile(&options, path, &failure);
-defer zcgltf.free(data);
+const parsed = try zcgltf.parseFile(&options, path, &failure);
+defer parsed.deinit();
+const data = parsed.data;
 try zcgltf.loadBuffers(&options, data, path, &failure);
 try zcgltf.validate(data, &failure);
 
@@ -93,7 +94,7 @@ zcgltf's one dependency is [aegis](https://github.com/pedronaugusto/aegis).
 
 | | |
 |---|---|
-| Document lifecycle | `parse`, `parseFile`, `loadBuffers`, `loadBufferBase64`, `validate`, `free` |
+| Document lifecycle | `parse`, `parseFile`, `loadBuffers`, `loadBufferBase64`, `validate`; `Document` and `Decoded`, each freed by its `deinit` |
 | Strings | `decodeString`, `decodeUri` |
 | Accessor reading | `findAccessor`, `readFloat`, `readUint`, `readIndex`, `unpackFloats`, `unpackIndices`, `unpackFloatsCount`, `unpackIndicesCount`, `bufferViewData` |
 | Element sizing | `numComponents`, `componentSize`, `calcSize` |

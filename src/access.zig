@@ -116,18 +116,19 @@ pub fn unpackIndices(accessor: *const t.Accessor, comptime T: type, out: []T) []
 const document = @import("document.zig");
 const test_asset_path = "tests/data/triangle.gltf";
 
-fn parseTestAsset(options: *const t.Options) !*t.Data {
+fn parseTestAsset(options: *const t.Options) !document.Document {
     var failure: document.Failure = .{};
-    const data = try document.parseFile(options, test_asset_path, &failure);
-    errdefer document.free(data);
-    try document.loadBuffers(options, data, test_asset_path, &failure);
-    return data;
+    const parsed = try document.parseFile(options, test_asset_path, &failure);
+    errdefer parsed.deinit();
+    try document.loadBuffers(options, parsed.data, test_asset_path, &failure);
+    return parsed;
 }
 
 test readFloat {
     var options = std.mem.zeroes(t.Options);
-    const data = try parseTestAsset(&options);
-    defer document.free(data);
+    const parsed = try parseTestAsset(&options);
+    defer parsed.deinit();
+    const data = parsed.data;
 
     const prim = &data.meshes.?[0].primitives.?[0];
     const positions = findAccessor(prim, .position, 0) orelse return error.TestUnexpectedResult;
@@ -162,8 +163,9 @@ test "the per-element readers refuse an index past the accessor's end" {
     // Upstream would compute `offset + stride * index` and read past the
     // buffer view; the guards in this module are what make that a refusal.
     var options = std.mem.zeroes(t.Options);
-    const data = try parseTestAsset(&options);
-    defer document.free(data);
+    const parsed = try parseTestAsset(&options);
+    defer parsed.deinit();
+    const data = parsed.data;
 
     const prim = &data.meshes.?[0].primitives.?[0];
     const positions = findAccessor(prim, .position, 0) orelse return error.TestUnexpectedResult;
@@ -183,8 +185,9 @@ test "the per-element readers refuse an index past the accessor's end" {
 
 test nodeTransformLocal {
     var options = std.mem.zeroes(t.Options);
-    const data = try parseTestAsset(&options);
-    defer document.free(data);
+    const parsed = try parseTestAsset(&options);
+    defer parsed.deinit();
+    const data = parsed.data;
 
     // The asset's one node carries no TRS, so both transforms are identity.
     const node = &data.nodes.?[0];

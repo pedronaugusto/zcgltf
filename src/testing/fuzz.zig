@@ -22,8 +22,9 @@ fn fromMemory(_: void, case: *shakedown.Case) !void {
     var options = std.mem.zeroes(zcgltf.Options);
     options.memory = zcgltf.memoryOptions(&gpa);
     var failure: zcgltf.Failure = .{};
-    const data = zcgltf.parse(&options, .init(bytes), &failure) catch return refused(&failure, .parse);
-    defer zcgltf.free(data);
+    const parsed = zcgltf.parse(&options, .init(bytes), &failure) catch return refused(&failure, .parse);
+    defer parsed.deinit();
+    const data = parsed.data;
     try exercise(gpa, &options, data, null);
 }
 
@@ -44,8 +45,9 @@ fn fromFile(files: *const Files, case: *shakedown.Case) !void {
     var failure: zcgltf.Failure = .{};
     var reader: zcgltf.FileReader = .{ .io = case.io(), .limit = .init(1 << 16) };
     options.file = zcgltf.fileOptions(&reader);
-    const data = zcgltf.parseFile(&options, files.path, &failure) catch return refused(&failure, .parse_file);
-    defer zcgltf.free(data);
+    const parsed = zcgltf.parseFile(&options, files.path, &failure) catch return refused(&failure, .parse_file);
+    defer parsed.deinit();
+    const data = parsed.data;
     try exercise(gpa, &options, data, files.path);
 }
 

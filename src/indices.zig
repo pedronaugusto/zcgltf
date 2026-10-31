@@ -86,8 +86,9 @@ const document = @import("document.zig");
 test indexOf {
     var options = std.mem.zeroes(t.Options);
     var failure: document.Failure = .{};
-    const data = try document.parseFile(&options, "tests/data/triangle.gltf", &failure);
-    defer document.free(data);
+    const parsed = try document.parseFile(&options, "tests/data/triangle.gltf", &failure);
+    defer parsed.deinit();
+    const data = parsed.data;
 
     const mesh = try indexOf(data, &data.meshes.?[0]);
     try std.testing.expectEqual(@as(usize, 0), mesh.raw());
@@ -104,10 +105,12 @@ test indexOf {
 test "an object the document does not hold is refused" {
     var options = std.mem.zeroes(t.Options);
     var failure: document.Failure = .{};
-    const data = try document.parseFile(&options, "tests/data/triangle.gltf", &failure);
-    defer document.free(data);
-    const other = try document.parseFile(&options, "tests/data/triangle.gltf", &failure);
-    defer document.free(other);
+    const parsed = try document.parseFile(&options, "tests/data/triangle.gltf", &failure);
+    defer parsed.deinit();
+    const data = parsed.data;
+    const other_document = try document.parseFile(&options, "tests/data/triangle.gltf", &failure);
+    defer other_document.deinit();
+    const other = other_document.data;
 
     // Another document's accessor, a stack copy, and an address inside an
     // element rather than at its start.

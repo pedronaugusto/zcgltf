@@ -123,7 +123,8 @@ pub const loadBufferBase64 = document_area.loadBufferBase64;
 pub const decodeString = document_area.decodeString;
 pub const decodeUri = document_area.decodeUri;
 pub const validate = document_area.validate;
-pub const free = document_area.free;
+pub const Document = document_area.Document;
+pub const Decoded = document_area.Decoded;
 
 // Reading parsed data.
 pub const nodeTransformLocal = access_area.nodeTransformLocal;

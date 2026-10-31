@@ -1,4 +1,4 @@
-//! Idiomatic layer: document lifecycle — parse, load, validate, free — with
+//! Idiomatic layer: document lifecycle — parse, load, validate, deinit — with
 //! `cgltf_result` folded into a Zig error set.
 
 const std = @import("std");
@@ -6,6 +6,7 @@ const aegis = @import("aegis");
 const c = @import("c.zig");
 const t = c.types;
 const failure_ = @import("failure.zig");
+const memory = @import("memory.zig");
 
 pub const Failure = failure_.Failure;
 
@@ -20,29 +21,56 @@ pub const Error = failure_.Error;
 /// it pushes on a refusal.
 pub const check = failure_.check;
 
+/// A parsed document, which the caller owns. Borrow `data` freely; it lives
+/// until `deinit`.
+pub const Document = struct {
+    data: *t.Data,
+
+    /// Frees the document and everything it owns, through the memory and
+    /// file options it was parsed with.
+    pub fn deinit(self: Document) void {
+        c.document.cgltf_free(self.data);
+    }
+};
+
+/// Decoded base64, which the caller owns. Borrow `bytes` freely; they live
+/// until `deinit`.
+pub const Decoded = struct {
+    bytes: []u8,
+    /// The hooks the bytes were allocated through, kept so that `deinit`
+    /// reaches them whatever the options say by then.
+    memory: t.MemoryOptions,
+
+    /// Frees the bytes through the hooks they were allocated with, or
+    /// cgltf's own allocator when there were none.
+    pub fn deinit(self: Decoded) void {
+        memory.freeThrough(&self.memory, self.bytes.ptr);
+    }
+};
+
 /// Parses an in-memory glTF or GLB (`options.type = .invalid` auto-detects).
 /// The document keeps pointers INTO the input's bytes, which must outlive it;
-/// free with `free`.
-pub fn parse(options: *const t.Options, input: Input, failure: *Failure) Error!*t.Data {
+/// release it with `deinit`.
+pub fn parse(options: *const t.Options, input: Input, failure: *Failure) Error!Document {
     return input.parse(Parsing{ .options = options, .failure = failure }, parseBytes);
 }
 
 /// What `parse` hands its parser beside the bytes.
 const Parsing = struct { options: *const t.Options, failure: *Failure };
 
-fn parseBytes(parsing: Parsing, bytes: []const u8) Error!*t.Data {
+fn parseBytes(parsing: Parsing, bytes: []const u8) Error!Document {
     var out: ?*t.Data = null;
     try check(parsing.failure, .parse, c.document.cgltf_parse(parsing.options, bytes.ptr, bytes.len, &out));
-    return out orelse aegis.assert.never("cgltf_parse succeeded without a document");
+    return .{ .data = out orelse aegis.assert.never("cgltf_parse succeeded without a document") };
 }
 
 /// Reads and parses a file through `options.file` — fopen/fread when null;
 /// `file.fileOptions()` swaps in the Zig-backed reader. The file's contents
 /// are as untrusted as `parse`'s input and reach the same parser.
-pub fn parseFile(options: *const t.Options, path: [:0]const u8, failure: *Failure) Error!*t.Data {
+pub fn parseFile(options: *const t.Options, path: [:0]const u8, failure: *Failure) Error!Document {
     var out: ?*t.Data = null;
     try check(failure, .parse_file, c.document.cgltf_parse_file(options, path.ptr, &out));
-    return out orelse aegis.assert.never("cgltf_parse_file succeeded without a document");
+    return .{ .data = out orelse aegis.assert.never("cgltf_parse_file succeeded without a document") };
 }
 
 /// Resolves every buffer: GLB bin chunk, base64 data URIs, and files
@@ -70,15 +98,15 @@ fn claimFits(buffer: *const t.Buffer) bool {
 
 /// Decodes base64 into `size` bytes allocated through `options.memory`,
 /// refusing a `size` the text cannot encode as `IoError` before allocating.
-/// The caller owns the result and MUST release it with
-/// `memory.freeThrough(&options.memory, buf.ptr)`, never with the
-/// `std.mem.Allocator`: `memoryOptions` returns a pointer past its header.
-pub fn loadBufferBase64(options: *const t.Options, size: usize, base64: [:0]const u8, failure: *Failure) Error![]u8 {
+/// The caller owns the result and releases it with `deinit`, which frees
+/// through the hooks `options.memory` held at the call.
+pub fn loadBufferBase64(options: *const t.Options, size: usize, base64: [:0]const u8, failure: *Failure) Error!Decoded {
     if (base64Capacity(base64.len).exceeds(size)) return failure_.refuse(failure, .load_buffer_base64, .claim_past_encoding, 0, error.IoError);
     var out: ?*anyopaque = null;
     try check(failure, .load_buffer_base64, c.document.cgltf_load_buffer_base64(options, size, base64.ptr, &out));
     const block = out orelse aegis.assert.never("cgltf_load_buffer_base64 succeeded without a block");
-    return @as([*]u8, @ptrCast(block))[0..size]; // aegis: no-danger: cgltf returns a block of exactly `size` bytes
+    // aegis: no-danger: cgltf returns a block of exactly `size` bytes
+    return .{ .bytes = @as([*]u8, @ptrCast(block))[0..size], .memory = options.memory };
 }
 
 /// The most bytes `len` base64 characters encode: six bits each.
@@ -155,12 +183,6 @@ fn checkVertexAttributes(data: *const t.Data, list: ?[*]t.Attribute, count: usiz
     }
 }
 
-/// Frees the document and everything it owns, through the memory and file
-/// options it was parsed with.
-pub fn free(data: *t.Data) void {
-    c.document.cgltf_free(data);
-}
-
 const test_asset_path = "tests/data/triangle.gltf";
 
 test parse {
@@ -174,8 +196,9 @@ test parse {
 
     var options = std.mem.zeroes(t.Options);
     var failure: Failure = .{};
-    const data = try parse(&options, .init(bytes), &failure);
-    defer free(data);
+    const parsed = try parse(&options, .init(bytes), &failure);
+    defer parsed.deinit();
+    const data = parsed.data;
     try loadBuffers(&options, data, test_asset_path, &failure);
     try validate(data, &failure);
     try std.testing.expectEqual(@as(usize, 0), failure.frames().len);
@@ -224,16 +247,27 @@ test loadBufferBase64 {
     }, failure.frames());
     failure.reset();
     const decoded = try loadBufferBase64(&options, 6, "emNnbHRm", &failure);
-    defer @import("memory.zig").freeThrough(&options.memory, decoded.ptr);
-    try std.testing.expectEqualStrings("zcgltf", decoded);
+    defer decoded.deinit();
+    try std.testing.expectEqualStrings("zcgltf", decoded.bytes);
     try std.testing.expectEqual(@as(usize, 0), failure.frames().len);
+}
+
+test "decoded bytes are freed through the hooks they were allocated with" {
+    // std.testing.allocator fails the test on a leak or a bad free, so the
+    // release must reach it after the options stop naming it.
+    var options = std.mem.zeroes(t.Options);
+    options.memory = memory.memoryOptions(&std.testing.allocator);
+    var failure: Failure = .{};
+    const decoded = try loadBufferBase64(&options, 6, "emNnbHRm", &failure);
+    options.memory = std.mem.zeroes(t.MemoryOptions);
+    decoded.deinit();
 }
 
 test "a data URI claiming more than it encodes is refused before the claim is allocated" {
     var counting: @import("shakedown").alloc.Counting = .init(std.testing.allocator);
     const gpa = counting.allocator();
     var options = std.mem.zeroes(t.Options);
-    options.memory = @import("memory.zig").memoryOptions(&gpa);
+    options.memory = memory.memoryOptions(&gpa);
     const six = "{\"byteLength\":6,\"uri\":\"data:application/octet-stream;base64,emNnbHRm\"}";
     const seven = "{\"byteLength\":7,\"uri\":\"data:application/octet-stream;base64,emNnbHRm\"}";
     const huge = "{\"byteLength\":1099511627776,\"uri\":\"data:application/octet-stream;base64,emNnbHRm\"}";
@@ -248,8 +282,9 @@ test "a data URI claiming more than it encodes is refused before the claim is al
         var failure: Failure = .{};
         const json = try std.mem.concat(std.testing.allocator, u8, &.{ "{\"asset\":{\"version\":\"2.0\"},\"buffers\":[", claim.buffers, "]}" });
         defer std.testing.allocator.free(json);
-        const data = try parse(&options, .init(json), &failure);
-        defer free(data);
+        const parsed = try parse(&options, .init(json), &failure);
+        defer parsed.deinit();
+        const data = parsed.data;
         const before = counting.total_bytes;
         if (claim.refused) |buffer| {
             try std.testing.expectError(error.IoError, loadBuffers(&options, data, null, &failure));
@@ -277,8 +312,9 @@ test "an accessor misaligned for its component type is refused before cgltf read
     };
     for (documents) |document| {
         var failure: Failure = .{};
-        const data = try parse(&options, .init(document.json), &failure);
-        defer free(data);
+        const parsed = try parse(&options, .init(document.json), &failure);
+        defer parsed.deinit();
+        const data = parsed.data;
         if (document.refused) |frame| {
             try std.testing.expectError(error.InvalidGltf, validate(data, &failure));
             try std.testing.expectEqualSlices(failure_.Frame, &.{frame}, failure.frames());
@@ -302,8 +338,9 @@ test "a vertex attribute whose elements are not 4-byte aligned is refused" {
     };
     for (documents) |document| {
         var failure: Failure = .{};
-        const data = try parse(&options, .init(document.json), &failure);
-        defer free(data);
+        const parsed = try parse(&options, .init(document.json), &failure);
+        defer parsed.deinit();
+        const data = parsed.data;
         if (document.refused) |frame| {
             try std.testing.expectError(error.InvalidGltf, validate(data, &failure));
             try std.testing.expectEqualSlices(failure_.Frame, &.{frame}, failure.frames());
@@ -316,8 +353,9 @@ test "a refusal of cgltf_validate's own has its frame" {
     var failure: Failure = .{};
     // Four floats read from an eight-byte view: aligned, and past the view's
     // end, which cgltf_validate reports as too short.
-    const data = try parse(&options, .init("{\"asset\":{\"version\":\"2.0\"},\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":4,\"type\":\"SCALAR\"}],\"bufferViews\":[{\"buffer\":0,\"byteLength\":8}],\"buffers\":[{\"byteLength\":8}]}"), &failure);
-    defer free(data);
+    const parsed = try parse(&options, .init("{\"asset\":{\"version\":\"2.0\"},\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":4,\"type\":\"SCALAR\"}],\"bufferViews\":[{\"buffer\":0,\"byteLength\":8}],\"buffers\":[{\"byteLength\":8}]}"), &failure);
+    defer parsed.deinit();
+    const data = parsed.data;
     try std.testing.expectError(error.DataTooShort, validate(data, &failure));
     try std.testing.expectEqualSlices(failure_.Frame, &.{.{ .call = .validate, .rule = .data_too_short }}, failure.frames());
 }

@@ -204,15 +204,16 @@ Nothing in zcgltf or cgltf is process-wide. cgltf's hooks live in
   a `std.mem.Allocator`. cgltf's `free_func` gets no size back, so the
   adapter puts a 16-byte header holding the block's length ahead of each
   block, which keeps the pointer cgltf sees aligned the way `malloc` would.
-  A block cgltf hands back for the caller to own (`loadBufferBase64`'s) is
-  released with `freeThrough(&options.memory, ptr)`, never with the
-  allocator, whose `free` would get the wrong base and length.
+  The document `parse` returns is a `Document`, and the bytes
+  `loadBufferBase64` decodes are a `Decoded`: the caller owns each and frees
+  it with `deinit`, the bytes through the hooks they were allocated with,
+  never with the allocator, whose `free` would get the wrong base and length.
 - `fileOptions(&reader)` reads through the `FileReader`'s `std.Io`, refuses
   what its `Limit` does not allow, and keeps why it refused in `refusals`
   (an aegis `err.Context`), since cgltf reports every failed read as
   `io_error`.
 - Both adapters capture a pointer, which must outlive every use of the
-  options, the final `free` of the document included.
+  options, the final `deinit` of the document included.
 - The exceptions are upstream's: `writeFile` uses `malloc` and `fopen`, and
   a document parsed without `memoryOptions` or `fileOptions` uses cgltf's
   `malloc`/`free` and `fopen` defaults.
@@ -294,9 +295,9 @@ host:
 3. Write the decoded pointer to `view.data`. `bufferViewData`, and the
    accessor API through it, prefers `view.data` to the buffer.
 
-`free` releases every non-null `view.data` through `memory.free_func`
-(`cgltf.h:1875`), so decoded bytes are allocated through the document's own
-`MemoryOptions` and never freed by the caller. A caller-set `Buffer.data`
+`Document.deinit` releases every non-null `view.data` through
+`memory.free_func` (`cgltf.h:1875`), so decoded bytes are allocated through
+the document's own `MemoryOptions` and never freed by the caller. A caller-set `Buffer.data`
 marked `.memory_free` is released the same way (`cgltf.h:1890`). zmeshopt's
 `tests/interop.zig` runs this contract end to end against a released zcgltf.
 

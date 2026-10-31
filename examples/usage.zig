@@ -14,8 +14,9 @@ pub fn main(init: std.process.Init) !void {
     var failure: zcgltf.Failure = .{};
 
     const path = "tests/data/triangle.gltf";
-    const data = try zcgltf.parseFile(&options, path, &failure);
-    defer zcgltf.free(data);
+    const parsed = try zcgltf.parseFile(&options, path, &failure);
+    defer parsed.deinit();
+    const data = parsed.data;
     try zcgltf.loadBuffers(&options, data, path, &failure);
     try zcgltf.validate(data, &failure);
 

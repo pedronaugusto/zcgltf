@@ -49,16 +49,18 @@ const test_asset_path = "tests/data/triangle.gltf";
 test writeAlloc {
     var options = std.mem.zeroes(t.Options);
     var failure: document.Failure = .{};
-    const data = try document.parseFile(&options, test_asset_path, &failure);
-    defer document.free(data);
+    const parsed = try document.parseFile(&options, test_asset_path, &failure);
+    defer parsed.deinit();
+    const data = parsed.data;
 
     const json = try writeAlloc(std.testing.allocator, &options, data, &failure);
     defer std.testing.allocator.free(json);
     try std.testing.expect(std.mem.startsWith(u8, json, "{"));
 
     // Round trip: the writer's output parses back to the same shape.
-    const reparsed = try document.parse(&options, .init(json), &failure);
-    defer document.free(reparsed);
+    const reparsed_document = try document.parse(&options, .init(json), &failure);
+    defer reparsed_document.deinit();
+    const reparsed = reparsed_document.data;
     try document.validate(reparsed, &failure);
     try std.testing.expectEqual(data.accessors_count, reparsed.accessors_count);
     try std.testing.expectEqual(data.meshes_count, reparsed.meshes_count);
@@ -67,8 +69,9 @@ test writeAlloc {
 test writeFile {
     var options = std.mem.zeroes(t.Options);
     var failure: document.Failure = .{};
-    const data = try document.parseFile(&options, test_asset_path, &failure);
-    defer document.free(data);
+    const parsed = try document.parseFile(&options, test_asset_path, &failure);
+    defer parsed.deinit();
+    const data = parsed.data;
     // GLB needs the bin payload in memory.
     try document.loadBuffers(&options, data, test_asset_path, &failure);
 
@@ -88,8 +91,9 @@ test writeFile {
     try writeFile(&glb_options, glb_path, data, &failure);
 
     // Round trip through the binary container, bin chunk included.
-    const reparsed = try document.parseFile(&glb_options, glb_path, &failure);
-    defer document.free(reparsed);
+    const reparsed_document = try document.parseFile(&glb_options, glb_path, &failure);
+    defer reparsed_document.deinit();
+    const reparsed = reparsed_document.data;
     try document.loadBuffers(&glb_options, reparsed, glb_path, &failure);
     try document.validate(reparsed, &failure);
 

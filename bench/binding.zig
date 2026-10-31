@@ -30,9 +30,9 @@ const Context = struct {
         var nodes: usize = 0;
         var failure: zcgltf.Failure = .{};
         for (0..n) |_| {
-            const data = zcgltf.parse(&options, .init(c.glb), &failure) catch return error.Failed;
-            nodes += data.nodes_count;
-            zcgltf.free(data);
+            const parsed = zcgltf.parse(&options, .init(c.glb), &failure) catch return error.Failed;
+            nodes += parsed.data.nodes_count;
+            parsed.deinit();
         }
         std.mem.doNotOptimizeAway(nodes);
     }
@@ -43,9 +43,9 @@ const Context = struct {
         var nodes: usize = 0;
         var failure: zcgltf.Failure = .{};
         for (0..n) |_| {
-            const data = zcgltf.parse(&options, .init(c.glb), &failure) catch return error.Failed;
-            nodes += data.nodes_count;
-            zcgltf.free(data);
+            const parsed = zcgltf.parse(&options, .init(c.glb), &failure) catch return error.Failed;
+            nodes += parsed.data.nodes_count;
+            parsed.deinit();
         }
         std.mem.doNotOptimizeAway(nodes);
     }
@@ -157,8 +157,9 @@ pub fn main(init: std.process.Init) !void {
     defer gpa.free(glb);
     var parse_options = std.mem.zeroes(zcgltf.Options);
     var failure: zcgltf.Failure = .{};
-    const data = try zcgltf.parse(&parse_options, .init(glb), &failure);
-    defer zcgltf.free(data);
+    const parsed = try zcgltf.parse(&parse_options, .init(glb), &failure);
+    defer parsed.deinit();
+    const data = parsed.data;
     try zcgltf.loadBuffers(&parse_options, data, null, &failure);
     try zcgltf.validate(data, &failure);
     const out = try gpa.alloc(f32, vertex_count * 3);

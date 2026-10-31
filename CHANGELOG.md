@@ -17,10 +17,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   accessor it refuses for §3.6.2.4 and `loadBuffers` the buffer whose data
   URI claims more than it encodes, where cgltf reported `InvalidGltf` or
   `IoError` alone.
+- `parse` and `parseFile` return a `Document`, which the caller owns and
+  frees with `deinit`; `free` is gone. Its `data` is the `*Data` they
+  returned before.
+- `loadBufferBase64` returns a `Decoded`, which the caller owns and frees
+  with `deinit`: `bytes` is the slice it returned before, released through
+  the hooks it was allocated with, kept in the value, where the caller had
+  to pass the same options to `freeThrough`.
 
 ### Added
 
 - `Failure`, `Frame`, `Call` and `Rule`.
+- `Document` and `Decoded`.
 
 ### Changed
 
