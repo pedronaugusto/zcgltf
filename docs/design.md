@@ -295,7 +295,7 @@ host:
 (`cgltf.h:1875`), so decoded bytes are allocated through the document's own
 `MemoryOptions` and never freed by the caller. A caller-set `Buffer.data`
 marked `.memory_free` is released the same way (`cgltf.h:1890`). zmeshopt's
-tests run this contract end to end against a released zcgltf.
+`tests/interop.zig` runs this contract end to end against a released zcgltf.
 
 ## Testing
 
