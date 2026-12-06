@@ -77,6 +77,10 @@ pub fn dev(b: *std.Build, tools: type) void {
 
     const test_step = b.step("test", "Run the zcgltf tests");
     const check_step = b.step("check", "Compile the zcgltf tests and examples without running them");
+    // The suite against the sanitized C alone: the one binary the hardened tier fuzzes. Zig keeps
+    // a fuzz test's corpus by its name, so the same properties fuzzed in two binaries would
+    // contend for one corpus, which preflight's campaign refuses by name.
+    const ubsan_step = b.step("test-ubsan", "Run the zcgltf tests against the C under the undefined-behaviour sanitizer alone");
     const filters: []const []const u8 = if (b.option([]const u8, "test-filter", "Select tests by name")) |filter| b.allocator.dupe([]const u8, &.{filter}) catch @panic("OOM") else &.{};
 
     //=====================================================================
@@ -126,6 +130,7 @@ pub fn dev(b: *std.Build, tools: type) void {
         // The tests read the checked-in asset by its path from the package.
         run.setCwd(p.path("."));
         test_step.dependOn(&run.step);
+        if (sanitize_c) ubsan_step.dependOn(&run.step);
         check_step.dependOn(&tests.step);
     }
 
@@ -170,11 +175,12 @@ pub fn dev(b: *std.Build, tools: type) void {
     //=====================================================================
 
     for (checks) |c| _ = preflight.addCheck(b, p, c.name, c.source);
-    // The hardened tier fuzzes the parse properties in src/testing/fuzz.zig,
-    // which live in the test step; zcgltf runs no threads of its own.
+    // The hardened tier fuzzes the parse properties in src/testing/fuzz.zig in
+    // the sanitized binary alone (`test-ubsan`), so the C under the fuzzer is
+    // checked for undefined behaviour; zcgltf runs no threads of its own.
     preflight.addCi(b, p, .{
         .tests = test_step,
-        .hardened = .{},
+        .hardened = .{ .fuzz_step = "test-ubsan" },
         // Each binding against the same cgltf work written in C.
         .bench = .{
             .programs = &.{.{ .name = "zcgltf-bench", .source = "bench/binding.zig" }},

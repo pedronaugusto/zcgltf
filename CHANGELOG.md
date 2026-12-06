@@ -7,6 +7,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 
 ## [Unreleased]
 
+### Changed
+
+- The hardened tier fuzzes the parse properties in the sanitized test binary alone, the new
+  `test-ubsan` step: the suite runs against both the sanitized C and the C a consumer gets, and
+  Zig keeps a fuzz test's corpus by its name, so fuzzing both binaries had them contend for one.
+
 ## [0.2.0] - 2026-10-25
 
 ### Breaking
