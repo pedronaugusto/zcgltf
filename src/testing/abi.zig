@@ -584,7 +584,12 @@ test "header-side drift: a field added, retyped signed, or retyped float" {
 test "the reverse sweep refuses a header function no module binds" {
     @setEvalBranchQuota(100_000);
     const Header = struct {
-        pub extern fn cgltf_future_thing(kind: c.types.Type) c.types.Size;
+        // A header function no C object defines: an exported stub, read by its
+        // type as an extern is, so no linker is left a symbol to resolve.
+        pub export fn cgltf_future_thing(kind: c.types.Type) c.types.Size {
+            _ = kind;
+            return 0;
+        }
     };
     try expectDrift(comptime sweepTheirs(c.modules, Header).drift, "declare `cgltf_future_thing` but no module");
 }
