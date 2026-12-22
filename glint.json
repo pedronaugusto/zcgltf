@@ -1,0 +1,8 @@
+{
+  "seams": [
+    { "module": "src/c/", "rules": ["P007"], "reason": "the C boundary: every extern cgltf declares, each held to upstream's header at compile time by src/testing/abi.zig" },
+    { "file": "src/span.zig", "rules": ["P007"], "reason": "the one place a pointer and count from cgltf become a slice" },
+    { "file": "src/file.zig", "rules": ["A009", "P007"], "reason": "the reader cgltf calls back: each file it reads is bounded by the caller's Limit, and the C hook's void pointers become the types fileOptions and the allocator hook put there" },
+    { "file": "src/memory.zig", "rules": ["P007"], "reason": "cgltf's allocator hooks over a std.mem.Allocator: the user pointer is the one memoryOptions stored, and a block's header is the one zigAlloc wrote" }
+  ]
+}

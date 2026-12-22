@@ -27,41 +27,31 @@ The library is one C translation unit, `src/cgltf_impl.c`, which defines
 `cgltf_write.h` once. It is static only: cgltf declares no export macro, so
 a shared build would export nothing. The Zig module compiles no C.
 
-`-Dsanitize_c=true` compiles the C with Zig's undefined-behaviour sanitizer.
-It is off by default and not tied to `optimize`: the sanitizer calls into a
-runtime linked only into a compilation that is itself sanitized, so a
-consumer who did not forward `optimize` would get an undefined
-`__ubsan_handle_*` symbol naming nothing they can act on. The option is
-mirrored into the `zcgltf_options` module, so the Zig side cannot disagree
-with how the C was compiled.
+zcgltf takes no build option but the target and mode, so two packages that
+depend on it get one instance. The tests build a second library of their own
+with the C under Zig's undefined-behaviour sanitizer, whose runtime Zig links
+only into a compilation that is itself sanitized.
 
-## The vendored upstream
+## The upstream
 
 | | |
 |---|---|
 | Source | <https://github.com/jkuhlmann/cgltf> |
-| Version | 1.15 (`cgltf.h:4`) |
-| Tag | `v1.15` |
-| Commit | `360db1a95480fe102ae9c69b27c5d101167ff5ba` |
-| License | MIT (`libs/cgltf/LICENSE`); its inlined jsmn tokenizer is MIT too |
+| Tag | `v1.15`, the newest release (GitHub, 2025-02-09; read 2026-12-21) |
+| License | MIT; its inlined jsmn tokenizer is MIT too |
 
-Taken: `cgltf.h`, `cgltf_write.h` and `LICENSE`, whole. Left out: upstream's
-`test/` and `fuzz/` directories and its repository documentation.
-
-`libs/cgltf` is upstream at that commit with the patches in `libs/patches`
-applied, and nothing else. `src/testing/vendor.zig` holds that: the
-development build fetches upstream at the commit by URL and hash (the dev
-dependency `cgltf`), the test applies each named patch to upstream's file
-and compares the result with the vendored one byte for byte, with no
-exclusion list. A patch that no longer applies where its hunk says is
-refused rather than applied loosely. The test also requires this file to
-name the commit `build.zig.zon` pins.
+`build.zig.zon` pins cgltf by commit and hash, and the build compiles that
+tree with the series in `patches/cgltf` applied and nothing else. retrofit
+applies it: each hunk only at the line it names, its context byte for byte,
+or the build fails naming the patch, the file and the line. The installed
+headers are the patched tree's. Line numbers cited here as `cgltf.h:N` are
+upstream's in the patches and the patched header's elsewhere.
 
 ### The patches
 
 Two, applied in this order. A fix for each belongs upstream too.
 
-**`libs/patches/cgltf-attribute-count.patch`.** Upstream's
+**`0001`, the attribute count.** Upstream's
 `cgltf_parse_json_attribute_list` stores a list's count before allocating
 the list (upstream `cgltf.h:2928`, then `2929`). When that allocation is
 refused the count stays above zero with the list NULL, and `cgltf_free`,
@@ -75,7 +65,7 @@ build with "member access within null pointer of type 'cgltf_attribute'".
 Patched, every run passes. Upstream's master, `85cd62382d` (its last commit
 2026-02-02, read 2026-10-25), has the same code.
 
-**`libs/patches/cgltf-aligned-reads.patch`.** Upstream reads every
+**`0002`, the aligned reads.** Upstream reads every
 multi-byte component through a typed pointer: `cgltf_calc_index_bound`
 (`cgltf.h:1566`, `1574`), which `cgltf_validate` calls, and the component
 readers behind the accessor API (`cgltf.h:2217` to `2261`, `2462` to
@@ -97,16 +87,15 @@ stops at `cgltf.h:2236`, and the fuzz properties, whose cases start at an odd
 address, stop on a misaligned load too. Patched, all of them pass. Master `85cd62382d`
 has the same reads.
 
-### Re-vendoring
+### Moving the pin
 
-1. Copy the new tag's `cgltf.h`, `cgltf_write.h` and `LICENSE` over
-   `libs/cgltf/`, then apply each patch in `libs/patches`; drop a patch
-   upstream has taken, and remove it from `vendor_patches` in `build.zig`.
-2. Re-pin the dev dependency: `bay add --dev --name cgltf
-   git+https://github.com/jkuhlmann/cgltf?ref=<tag>`, then update the table
-   above and the version named in `README.md` and `src/zcgltf.zig`.
-3. `bay test`. The vendor test refuses a copy that is not upstream plus its
-   patches; the ABI check refuses any changed layout, signature or
+1. `bay add --name cgltf git+https://github.com/jkuhlmann/cgltf?ref=<tag>`,
+   then update the table above and the version named in `README.md` and
+   `src/zcgltf.zig`.
+2. In a checkout of the new tag, `git am` the series, drop a patch upstream
+   has taken, and write it again with `git format-patch --zero-commit
+   --no-signature`.
+3. `bay test`. The ABI check refuses any changed layout, signature or
    enumerator, and any function the headers declare that no extern binds.
 4. Re-read "What upstream does" below; the citations make that mechanical.
 
@@ -233,7 +222,7 @@ Nothing in zcgltf or cgltf is process-wide. cgltf's hooks live in
 The externs and the mirror are hand-written, so nothing in either compiler
 checks that they still agree with the headers, and a `cgltf_size` narrowed
 to `c_int` links cleanly and corrupts. `src/testing/abi.zig` checks it at
-compile time. The development build translates the vendored headers
+compile time. The development build translates the installed headers
 (`cgltf_h`, on the test module only) and the check walks `src/c/` against
 them by reflection:
 
@@ -262,7 +251,7 @@ The check also counts two caller shapes, a float after more than six
 integer-class parameters and a small all-float struct returned by value,
 which zmeshopt's `docs/design.md` records as miscompiled and dodges with a
 forwarding shim. cgltf's surface has neither, so zcgltf has no shim, and
-both counts are pinned at zero: a re-vendor that brings one is refused.
+both counts are pinned at zero: a pin that brings one is refused.
 
 ## Binding conventions
 
@@ -315,13 +304,13 @@ end against a released zcgltf.
 ## Testing
 
 `bay test` runs preflight's gate: formatting, the layer map, glint with the
-rules `ci/preflight.json` gates (aegis's A001 to A006 among them), the
+rules `ci/preflight.json` gates (aegis's A001 and A004 among them), the
 documentation region, test imports, package paths, the version and the
 changelog, the checks in `ci/`, a consumer build with fetching off, then the
 suite twice,
 against the C under Zig's undefined-behaviour sanitizer and without it:
 
-- the ABI check and its drift proofs, and the vendor test;
+- the ABI check and its drift proofs;
 - behavioural tests per area, the adapters against `std.testing.allocator`;
 - the every-fault sweep (`src/testing/faults.zig`): shakedown's
   `everyFault` loads a document from files through `memoryOptions` and the
@@ -366,9 +355,8 @@ its cost is below what these runs resolve.
 
 ## Contributing
 
-- A change to `libs/cgltf` is a patch in `libs/patches`, named in
-  `build.zig`, with its reason and its evidence in the patch's header and
-  here; the vendor test refuses anything else. A fix belongs upstream too.
+- A change to cgltf is a patch in `patches/cgltf`, with its reason and its
+  evidence in its message and here. A fix belongs upstream too.
 - Comments state contracts, not narrative; `ci/comments.zig` holds the
   register and the block caps.
 - `bay test` is the bar, and the gate is the same in CI.

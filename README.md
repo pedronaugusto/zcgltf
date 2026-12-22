@@ -40,7 +40,7 @@ const idx = zcgltf.unpackIndices(indices, u32, &index_values);
 
 ## Install
 
-Requires Zig 0.17.0 and libc:
+Requires Zig 0.17.1 and libc:
 
 ```sh
 zig fetch --save git+https://github.com/pedronaugusto/zcgltf#main
@@ -61,7 +61,10 @@ the artifact installs:
 exe.root_module.linkLibrary(zcgltf_dep.artifact("zcgltf"));  // then #include <cgltf.h>
 ```
 
-zcgltf's one dependency is [aegis](https://github.com/pedronaugusto/aegis).
+zcgltf is built on [aegis](https://github.com/pedronaugusto/aegis), and its
+build applies the patches with
+[retrofit](https://github.com/pedronaugusto/retrofit). Zig fetches cgltf
+itself, pinned by hash.
 
 ## Features
 
@@ -83,14 +86,13 @@ zcgltf's one dependency is [aegis](https://github.com/pedronaugusto/aegis).
   through `std.Io` with a byte limit and the reason for each refusal
   (`fileOptions`), and serialization into a Zig allocator (`writeAlloc`).
   Every hook is per document; nothing is process-wide.
-- cgltf v1.15 is vendored in `libs/cgltf` with two patches:
-  [`cgltf-attribute-count.patch`](libs/patches/cgltf-attribute-count.patch)
-  fixes a crash in upstream's `cgltf_parse_json_attribute_list`
-  (`cgltf.h:2928`) when an allocation is refused mid-parse, and
-  [`cgltf-aligned-reads.patch`](libs/patches/cgltf-aligned-reads.patch)
-  makes upstream's component reads (`cgltf.h:1566`, `2217`) defined at a
-  misaligned address. A test proves each vendored file is upstream at the
-  pinned commit with exactly its patches.
+- cgltf is upstream's v1.15, pinned by hash, with two patches the build
+  applies exactly or fails: [the first](patches/cgltf/0001-set-an-attribute-list-s-count-only-once-its-array-ex.patch)
+  fixes a crash in `cgltf_parse_json_attribute_list` (`cgltf.h:2928`) when
+  an allocation is refused mid-parse, and
+  [the second](patches/cgltf/0002-read-every-multi-byte-component-through-memcpy.patch)
+  makes the component reads (`cgltf.h:1566`, `2217`) defined at a misaligned
+  address.
 
 | | |
 |---|---|
@@ -108,7 +110,7 @@ zcgltf's one dependency is [aegis](https://github.com/pedronaugusto/aegis).
 meshoptimizer and hands the bytes back through `BufferView.data`.
 [docs/design.md](docs/design.md) has that contract, what upstream does that
 zcgltf guards against, the measured cost of each binding beside the same work
-in C, and how the vendored copy is checked and updated.
+in C, and how the upstream pin moves.
 
 ## Testing
 
@@ -119,12 +121,12 @@ bay test
 runs the gate: formatting, structure, lint and documentation, the checks in
 `ci/`, a consumer build, and the suite twice, against the C under Zig's
 undefined-behaviour sanitizer and without it. The suite holds the ABI check,
-the vendor check, behavioural tests per area, a sweep that refuses every
+behavioural tests per area, a sweep that refuses every
 allocation and fails every I/O call of a document load once, fuzz properties
 over both parsers and the base64 decoder, the C smoke test against the
 installed headers, the examples, and one run of the bench. `bay dev bench` runs the bench in full.
 
 ## Licence
 
-MIT, see [LICENSE](LICENSE). Vendored cgltf is MIT, copyright Johannes
+MIT, see [LICENSE](LICENSE). cgltf is MIT, copyright Johannes
 Kuhlmann; its inlined jsmn JSON tokenizer is MIT, copyright Serge Zaitsev.

@@ -4,13 +4,13 @@ test {
     _ = @import("zcgltf.zig");
     _ = @import("document.zig");
     _ = @import("failure.zig");
+    _ = @import("span.zig");
     _ = @import("access.zig");
     _ = @import("indices.zig");
     _ = @import("memory.zig");
     _ = @import("file.zig");
     _ = @import("writer.zig");
     _ = @import("testing/abi.zig");
-    _ = @import("testing/vendor.zig");
     _ = @import("testing/documents.zig");
     _ = @import("testing/faults.zig");
     _ = @import("testing/fuzz.zig");

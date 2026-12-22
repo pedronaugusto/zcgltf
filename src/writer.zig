@@ -8,6 +8,7 @@
 const std = @import("std");
 const aegis = @import("aegis");
 const c = @import("c.zig");
+const span = @import("span.zig");
 const t = c.types;
 const document = @import("document.zig");
 const failure_ = @import("failure.zig");
@@ -57,9 +58,8 @@ fn ioError(failure: *document.Failure) document.Error {
 /// The bytes upstream writes as the bin chunk: `data.bin`, or none.
 fn binChunk(data: *const t.Data) []const u8 {
     const bin = data.bin orelse return &.{};
-    // aegis: no-danger: cgltf_write_file writes `bin_size` bytes from `bin` too; the document promises that many
-    const bytes: [*]const u8 = @ptrCast(bin);
-    return bytes[0..data.bin_size];
+    // cgltf_write_file writes `bin_size` bytes from `bin` too; the document promises that many
+    return span.of(u8, @ptrCast(bin), data.bin_size);
 }
 
 const glb_magic: u32 = 0x46546C67; // "glTF"

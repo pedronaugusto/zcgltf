@@ -8,6 +8,7 @@
 const std = @import("std");
 const aegis = @import("aegis");
 const c = @import("c.zig");
+const span = @import("span.zig");
 const t = c.types;
 
 /// A position in the document's array of `T`: an `Index(Mesh)` is not an
@@ -41,7 +42,7 @@ pub fn indexOf(data: *const t.Data, object: anytype) IndexError!Index(Pointee(@T
         t.Animation => .{ i.cgltf_animation_index, "animations" },
         else => @compileError("cgltf has no index helper for " ++ @typeName(T)),
     };
-    const items = held(T, @field(data, field), @field(data, field ++ "_count"));
+    const items = span.of(T, @field(data, field), @field(data, field ++ "_count"));
     if (!owns(T, items, object)) return error.ForeignObject;
     return Index(T).from(helper(data, object), items.len) catch
         aegis.assert.never("an element's index is below its array's length");
@@ -56,7 +57,7 @@ pub fn animationIndexOf(animation: *const t.Animation, object: anytype) IndexErr
         t.AnimationChannel => .{ i.cgltf_animation_channel_index, "channels" },
         else => @compileError("an animation owns no " ++ @typeName(T)),
     };
-    const items = held(T, @field(animation, field), @field(animation, field ++ "_count"));
+    const items = span.of(T, @field(animation, field), @field(animation, field ++ "_count"));
     if (!owns(T, items, object)) return error.ForeignObject;
     return Index(T).from(helper(animation, object), items.len) catch
         aegis.assert.never("an element's index is below its array's length");
@@ -64,10 +65,6 @@ pub fn animationIndexOf(animation: *const t.Animation, object: anytype) IndexErr
 
 fn Pointee(comptime P: type) type {
     return @typeInfo(P).pointer.child;
-}
-
-fn held(comptime T: type, items: ?[*]T, count: usize) []const T {
-    return if (items) |many| many[0..count] else &.{};
 }
 
 /// Whether `object` is the address of one of `items`, by address alone, so

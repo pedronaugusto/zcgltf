@@ -38,12 +38,12 @@ const Files = struct {
 fn fromFile(files: *const Files, case: *shakedown.Case) !void {
     var storage: [max_document]u8 = undefined;
     const bytes = shakedown.gen.mutated(case.source, &storage, &.{documents.triangle_file});
-    try files.dir.writeFile(case.io(), .{ .sub_path = "case.gltf", .data = bytes });
+    try files.dir.writeFile(std.testing.io, .{ .sub_path = "case.gltf", .data = bytes });
     const gpa = std.testing.allocator;
     var options = std.mem.zeroes(zcgltf.Options);
     options.memory = zcgltf.memoryOptions(&gpa);
     var failure: zcgltf.Failure = .{};
-    var reader: zcgltf.FileReader = .{ .io = case.io(), .limit = .init(1 << 16) };
+    var reader: zcgltf.FileReader = .{ .io = std.testing.io, .limit = .init(1 << 16) };
     options.file = zcgltf.fileOptions(&reader);
     const parsed = zcgltf.parseFile(&options, files.path, &failure) catch return refused(&failure, .parse_file);
     defer parsed.deinit();

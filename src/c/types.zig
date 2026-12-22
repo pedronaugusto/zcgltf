@@ -1,6 +1,6 @@
 //! The cgltf document model: every typedef, enum and struct `cgltf.h`
 //! declares, mirrored field for field in header order. `src/testing/abi.zig`
-//! holds each mirror to the vendored header by reflection — names, offsets,
+//! holds each mirror to the header by reflection — names, offsets,
 //! scalar identities, enumerator values — so a drift is a build failure.
 //!
 //! Pointer nullability follows the parser's contract: a field the document
@@ -177,8 +177,8 @@ pub const DataFreeMethod = enum(c_uint) {
     max_enum,
 };
 
-/// `cgltf_extras`: raw extras JSON. `start_offset`/`end_offset` are
-/// deprecated upstream; `data` is the null-terminated JSON text, or null.
+/// `cgltf_extras`: raw extras JSON. upstream keeps
+/// `start_offset`/`end_offset` for old callers; `data` is the null-terminated JSON text, or null.
 pub const Extras = extern struct {
     start_offset: Size,
     end_offset: Size,

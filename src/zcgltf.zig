@@ -2,8 +2,8 @@
 //!
 //! Three layers, thinnest first:
 //!
-//!   * `c` — the raw externs, one module per header region, mirroring the
-//!     vendored `cgltf.h` and `cgltf_write.h` exactly; `src/testing/abi.zig`'s
+//!   * `c` — the raw externs, one module per header region, mirroring
+//!     upstream's `cgltf.h` and `cgltf_write.h` exactly; `src/testing/abi.zig`'s
 //!     reverse sweep fails the build if a header function is ever missing.
 //!   * The idiomatic layer — error-union and slice wrappers in the per-area
 //!     files (`src/document.zig`, `src/access.zig`, …), re-exported flat
@@ -13,11 +13,6 @@
 //!     caller never has to spell `c.types.…`.
 
 const std = @import("std");
-
-/// How the C was built (`sanitize_c`) plus the package version — the build
-/// options module, re-exported so a consumer can branch on it without
-/// plumbing a second module import.
-pub const options = @import("zcgltf_options");
 
 pub const c = @import("c.zig");
 
@@ -165,7 +160,7 @@ pub const WriteError = writer_area.WriteError;
 /// The package version, from `build.zig.zon` — the version's one home —
 /// carried through the `zcgltf_options` module by `build.zig`.
 pub fn version() []const u8 {
-    return options.version;
+    return @import("zcgltf_options").version;
 }
 
 test version {

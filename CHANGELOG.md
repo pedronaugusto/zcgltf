@@ -33,6 +33,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 - `writeAlloc` returns `[:0]u8`: one block of exactly the size cgltf asks
   for, its terminator the sentinel, freed with `allocator.free`. It no
   longer shrinks the block, a second allocation step that could be refused.
+- The `sanitize_c` build option and `zcgltf.options` are gone: a package's
+  options make a second instance of it for each set of arguments. The tests
+  build the sanitized library themselves.
+- Requires Zig 0.17.1.
 
 ### Added
 
@@ -42,11 +46,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 
 ### Changed
 
-- zcgltf depends on [aegis](https://github.com/pedronaugusto/aegis) 0.2.4.
-- The development gate is preflight 0.18.5's, with shakedown 0.6.0: every
-  extern in `src/c/` carries glint's boundary escape, the programs under
-  `ci/` read files through `aegis.own.readFile`, and written reasons are
-  aegis escapes.
+- cgltf is a dependency pinned by hash, its two patches a `git format-patch`
+  series in `patches/cgltf` that
+  [retrofit](https://github.com/pedronaugusto/retrofit) applies in the build,
+  exactly or not at all. The vendored copy in `libs/` is gone, and the test
+  that compared it with upstream.
+- Pins aegis 0.5.1 and retrofit 0.1.1.
+- Development on preflight 0.23.2, under its family policy, and shakedown
+  0.8.1. The hardened tier fuzzes the sanitized test binary alone, the new
+  `test-ubsan` step: Zig keeps a fuzz test's corpus by its name, so fuzzing
+  both test binaries had them contend for one.
 - `loadBufferBase64` has a fuzz target, and `ci/preflight.json` names
   `parse`, `parseFile`, `loadBuffers` and `loadBufferBase64` as parsers, so
   preflight's report counts all four: it found one, then three of four

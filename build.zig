@@ -1,67 +1,61 @@
 const std = @import("std");
+const retrofit = @import("retrofit");
 
 /// What a project that depends on zcgltf builds: the static `zcgltf` library,
-/// one C translation unit of the vendored cgltf, and the `zcgltf` module over it.
+/// one C translation unit of cgltf, and the `zcgltf` module over it.
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
 
-    // Off by default, and deliberately NOT tied to `optimize`: Zig's C
-    // sanitizer emits calls into a runtime linked only into a compilation
-    // that is itself sanitized, so defaulting it on in Debug hands a consumer
-    // who forgot to forward `optimize` a link failure naming a __ubsan symbol.
-    const sanitize_c = b.option(bool, "sanitize_c", "Compile the C with Zig's undefined-behaviour sanitizer") orelse false;
-
-    //=====================================================================
-    // The C library: one translation unit instantiating the vendored
-    // implementation-in-header parser and writer (src/cgltf_impl.c).
-    // Static only: upstream declares no export macro, so a shared build
-    // would be editing upstream's contract (docs/design.md, Scope).
-    //=====================================================================
-
-    const lib = b.addLibrary(.{
-        .name = "zcgltf",
-        .linkage = .static,
-        .root_module = b.createModule(.{ .target = target, .optimize = optimize, .link_libc = true }),
-    });
-    lib.root_module.addIncludePath(b.path("libs/cgltf"));
-    lib.root_module.addCSourceFile(.{ .file = b.path("src/cgltf_impl.c"), .flags = &.{"-std=c99"} });
-    lib.root_module.sanitize_c = if (sanitize_c) .full else .off;
-    // C consumers get the vendored headers without reaching into the source
-    // tree: linking the artifact puts them on the include path.
-    lib.installHeader(b.path("libs/cgltf/cgltf.h"), "cgltf.h");
-    lib.installHeader(b.path("libs/cgltf/cgltf_write.h"), "cgltf_write.h");
+    const lib = library(b, target, optimize, .off);
     // Registered unconditionally: `std.Build.Dependency.artifact` scans the
     // dependency's install step, so an artifact not installed here is one
     // `dep.artifact("zcgltf")` cannot find. A dependency's install step runs
     // only when something depends on it, so a consumer's prefix stays clean.
     b.installArtifact(lib);
 
-    //=====================================================================
     // The Zig module. No include path: the wrapper hand-writes its externs
     // rather than translating the header, so nothing Zig-side compiles C.
-    //=====================================================================
-
     const module = b.addModule("zcgltf", .{
         .root_source_file = b.path("src/zcgltf.zig"),
         .target = target,
         .optimize = optimize,
-        .imports = &.{
-            .{ .name = "zcgltf_options", .module = optionsModule(b, sanitize_c) },
-            .{ .name = "aegis", .module = b.dependency("aegis", .{ .target = target, .optimize = optimize }).module("aegis") },
-        },
+        .imports = moduleImports(b, target, optimize),
     });
     module.linkLibrary(lib);
 }
 
-/// How the C was built, plus the package version, as the `zcgltf_options`
-/// module: the wrapper re-exports it, so it can never disagree with the build,
-/// and `version()` reports build.zig.zon's field rather than a literal.
-fn optionsModule(b: *std.Build, sanitize_c: bool) *std.Build.Module {
+/// The C library: one translation unit instantiating cgltf's
+/// implementation-in-header parser and writer (src/cgltf_impl.c), upstream
+/// at the pinned commit with exactly the series in `patches/cgltf` applied.
+/// Static only: upstream declares no export macro (docs/design.md, Layers).
+/// `sanitize` is `.off` in what ships: Zig's C sanitizer calls into a
+/// runtime linked only into a compilation that is itself sanitized.
+fn library(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize, sanitize: std.zig.SanitizeC) *std.Build.Step.Compile {
+    const cgltf = retrofit.patched(b, b.dependency("cgltf", .{}).path(""), b.path("patches/cgltf"));
+    const lib = b.addLibrary(.{
+        .name = "zcgltf",
+        .linkage = .static,
+        .root_module = b.createModule(.{ .target = target, .optimize = optimize, .link_libc = true, .sanitize_c = sanitize }),
+    });
+    lib.root_module.addIncludePath(cgltf);
+    lib.root_module.addCSourceFile(.{ .file = b.path("src/cgltf_impl.c"), .flags = &.{"-std=c99"} });
+    // C consumers get upstream's headers without reaching into any source
+    // tree: linking the artifact puts them on the include path.
+    lib.installHeader(cgltf.path(b, "cgltf.h"), "cgltf.h");
+    lib.installHeader(cgltf.path(b, "cgltf_write.h"), "cgltf_write.h");
+    return lib;
+}
+
+/// What `src/` imports: the packages it is built on, and `zcgltf_options`,
+/// which carries build.zig.zon's version so `version()` holds no literal.
+fn moduleImports(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize) []const std.Build.Module.Import {
     const options = b.addOptions();
     options.addOption([]const u8, "version", @import("build.zig.zon").version);
-    options.addOption(bool, "sanitize_c", sanitize_c);
-    return options.createModule();
+    return b.allocator.dupe(std.Build.Module.Import, &.{
+        .{ .name = "zcgltf_options", .module = options.createModule() },
+        .{ .name = "aegis", .module = b.dependency("aegis", .{ .target = target, .optimize = optimize }).module("aegis") },
+    }) catch @panic("OOM");
 }
 
 /// zcgltf's development: its tests, examples and checks, under preflight's
@@ -72,60 +66,54 @@ pub fn dev(b: *std.Build, tools: type) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
     const preflight = tools.preflight;
-    const package = b.dependency("zcgltf", .{ .target = target, .optimize = optimize, .sanitize_c = false });
+    const package = b.dependency("zcgltf", .{ .target = target, .optimize = optimize });
     const p = package.builder;
 
     const test_step = b.step("test", "Run the zcgltf tests");
     const check_step = b.step("check", "Compile the zcgltf tests and examples without running them");
+    // The one binary the hardened tier fuzzes: Zig keeps a fuzz test's corpus
+    // by its name, so the same properties in two binaries contend for one.
+    const ubsan_step = b.step("test-ubsan", "Run the zcgltf tests against the sanitized C alone");
     const filters: []const []const u8 = if (b.option([]const u8, "test-filter", "Select tests by name")) |filter| b.allocator.dupe([]const u8, &.{filter}) catch @panic("OOM") else &.{};
 
     //=====================================================================
     // Tests, once against the C under Zig's undefined-behaviour sanitizer
-    // and once against the C a consumer gets by default. The suite's C is
-    // the dependency's artifact, so the C a consumer links is the C tested.
+    // (`test-ubsan` alone) and once against the C a consumer gets, which is
+    // the dependency's own artifact.
     //=====================================================================
 
-    for ([_]bool{ true, false }) |sanitize_c| {
-        const library = b.dependency("zcgltf", .{ .target = target, .optimize = optimize, .sanitize_c = sanitize_c }).artifact("zcgltf");
+    for ([_]std.zig.SanitizeC{ .full, .off }) |sanitize| {
+        const sanitized = sanitize == .full;
+        const lib = if (sanitized) library(p, target, optimize, sanitize) else package.artifact("zcgltf");
         const tests = b.addTest(.{
-            .name = if (sanitize_c) "zcgltf-tests-ubsan" else "zcgltf-tests",
+            .name = if (sanitized) "zcgltf-tests-ubsan" else "zcgltf-tests",
             .filters = filters,
             .root_module = b.createModule(.{
                 .root_source_file = p.path("src/tests.zig"),
                 .target = target,
                 .optimize = optimize,
-                .imports = &.{
-                    .{ .name = "zcgltf_options", .module = optionsModule(b, sanitize_c) },
-                    .{ .name = "aegis", .module = p.dependency("aegis", .{ .target = target, .optimize = optimize }).module("aegis") },
-                    .{ .name = "shakedown", .module = b.dependency("shakedown", .{ .target = target, .optimize = optimize }).module("shakedown") },
-                },
+                .imports = moduleImports(p, target, optimize),
             }),
         });
-        tests.root_module.linkLibrary(library);
+        const shakedown = b.dependency("shakedown", .{ .target = target, .optimize = optimize }).module("shakedown");
+        tests.root_module.addImport("shakedown", shakedown);
+        tests.root_module.linkLibrary(lib);
         // The sanitized C calls into the sanitizer's runtime, which Zig
         // bundles by itself only into a Debug compilation.
-        tests.bundle_ubsan_rt = sanitize_c;
-        // The ABI cross-check reads the vendored headers translated as
+        tests.bundle_ubsan_rt = sanitized;
+        // The ABI cross-check reads the installed headers translated as
         // `cgltf_h`: cgltf_write.h includes cgltf.h, so one translation holds
         // both. On the test module alone, never on the shipped one. No macro
         // goes with it: no cgltf configuration macro changes a type's layout.
-        const header = b.addTranslateC(.{ .root_source_file = p.path("libs/cgltf/cgltf_write.h"), .target = target, .optimize = optimize });
-        header.addIncludePath(p.path("libs/cgltf"));
+        const headers = lib.getEmittedIncludeTree();
+        const header = b.addTranslateC(.{ .root_source_file = headers.path(b, "cgltf_write.h"), .target = target, .optimize = optimize });
+        header.addIncludePath(headers);
         tests.root_module.addImport("cgltf_h", header.createModule());
-        // The vendored files, their upstream twins and the patches between
-        // them, for src/testing/vendor.zig.
-        const upstream = b.dependency("cgltf", .{});
-        for ([_][]const u8{ "cgltf.h", "cgltf_write.h", "LICENSE" }) |name| {
-            tests.root_module.addAnonymousImport(b.fmt("vendored/{s}", .{name}), .{ .root_source_file = p.path(b.fmt("libs/cgltf/{s}", .{name})) });
-            tests.root_module.addAnonymousImport(b.fmt("upstream/{s}", .{name}), .{ .root_source_file = upstream.path(name) });
-        }
-        for (vendor_patches) |name| tests.root_module.addAnonymousImport(b.fmt("patch/{s}", .{name}), .{ .root_source_file = p.path(b.fmt("libs/patches/{s}", .{name})) });
-        tests.root_module.addAnonymousImport("build.zig.zon", .{ .root_source_file = p.path("build.zig.zon") });
-        tests.root_module.addAnonymousImport("vendor record", .{ .root_source_file = p.path("docs/design.md") });
         const run = b.addRunArtifact(tests);
         // The tests read the checked-in asset by its path from the package.
         run.setCwd(p.path("."));
         test_step.dependOn(&run.step);
+        if (sanitized) ubsan_step.dependOn(&run.step);
         check_step.dependOn(&tests.step);
     }
 
@@ -170,34 +158,32 @@ pub fn dev(b: *std.Build, tools: type) void {
     //=====================================================================
 
     for (checks) |c| withAegis(p, preflight.addCheck(b, p, c.name, c.source));
-    // The hardened tier fuzzes the parse properties in src/testing/fuzz.zig,
-    // which live in the test step; zcgltf runs no threads of its own.
+    // zcgltf runs no threads of its own; its fuzz properties are in
+    // src/testing/fuzz.zig.
     preflight.addCi(b, p, .{
         .tests = test_step,
-        .hardened = .{},
+        .hardened = .{ .fuzz_step = "test-ubsan" },
         // Each binding against the same cgltf work written in C.
         .bench = .{
             .programs = &.{.{ .name = "zcgltf-bench", .source = "bench/binding.zig" }},
-            .imports = benchImports,
+            .imports = preflight.Bench.importsFrom(benchImports),
             .target = target,
             .optimize = optimize,
         },
     });
-    // The build a consumer gets: the module, the library and aegis, fetching
-    // nothing.
+    // The build a consumer gets, fetching nothing.
     preflight.addConsumerCheck(b, p, .{
         .package = "zcgltf",
         .program = p.path("ci/consumer.zig"),
-        .packages = &.{p.dependency("aegis", .{})},
     });
 }
 
 /// What the bench imports, in the mode it builds in: an imported module keeps
 /// its own mode, so a ReleaseFast bench over a Debug zcgltf would time the
 /// Debug one. `baseline` is the bench's C twin, bench/baseline.c, compiled
-/// against the vendored header and linked to the same library.
+/// against the installed header and linked to the same library.
 fn benchImports(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize) []const std.Build.Module.Import {
-    const package = b.dependency("zcgltf", .{ .target = target, .optimize = optimize, .sanitize_c = false });
+    const package = b.dependency("zcgltf", .{ .target = target, .optimize = optimize });
     const p = package.builder;
     const zcgltf = package.module("zcgltf");
     const baseline = b.createModule(.{
@@ -207,20 +193,13 @@ fn benchImports(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.l
         .link_libc = true,
         .imports = &.{.{ .name = "zcgltf", .module = zcgltf }},
     });
-    baseline.addIncludePath(p.path("libs/cgltf"));
+    baseline.addIncludePath(package.artifact("zcgltf").getEmittedIncludeTree());
     baseline.addCSourceFile(.{ .file = p.path("bench/baseline.c"), .flags = &.{"-std=c99"} });
     return b.allocator.dupe(std.Build.Module.Import, &.{
         .{ .name = "zcgltf", .module = zcgltf },
         .{ .name = "baseline", .module = baseline },
     }) catch @panic("OOM");
 }
-
-/// The patches libs/cgltf carries over upstream, which src/testing/vendor.zig
-/// applies to upstream's files to prove the vendored ones.
-const vendor_patches = [_][]const u8{
-    "cgltf-attribute-count.patch",
-    "cgltf-aligned-reads.patch",
-};
 
 /// Every example, listed rather than globbed: a build graph that scans a
 /// directory is not reproducible from the manifest alone.

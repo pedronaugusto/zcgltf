@@ -1,5 +1,5 @@
 //! Comptime cross-check: the hand-written externs in `src/c/` against the
-//! vendored `cgltf.h` + `cgltf_write.h`, translated by the build for the test
+//! installed `cgltf.h` + `cgltf_write.h`, translated by the build for the test
 //! module alone as `cgltf_h` (the shipped module stays translate-c-free),
 //! compared per declaration via reflection; an unclassified declaration
 //! errors at compile time.
@@ -186,7 +186,7 @@ fn checkFnType(comptime what: []const u8, comptime Ours: type, comptime Theirs: 
 // float argument after more than 6 integer-class parameters, and a small
 // all-float struct returned by value. cgltf's surface has neither, so this
 // package needs no forwarding shim; both counts are pinned at 0 below so a
-// re-vendor that introduces one reopens that decision explicitly.
+// new pin that introduces one reopens that decision explicitly.
 //=============================================================================
 
 const max_int_class_params_before_float = 6;
@@ -465,7 +465,7 @@ test "ABI: src/c/ agrees with cgltf's headers, and binds all of them" {
     try std.testing.expect(ours.counts.enumerators >= 90);
     try std.testing.expectEqual(ours.counts.functions, theirs.functions);
     // The two hazard shapes. cgltf has neither, so the package ships no
-    // forwarding shim; a re-vendor that adds one fails here.
+    // forwarding shim; a new pin that adds one fails here.
     try std.testing.expectEqual(@as(usize, 0), ours.counts.late_float_fns);
     try std.testing.expectEqual(@as(usize, 0), ours.counts.aggregate_return_fns);
 }
@@ -583,9 +583,9 @@ test "header-side drift: a field added, retyped signed, or retyped float" {
 
 test "the reverse sweep refuses a header function no module binds" {
     @setEvalBranchQuota(100_000);
+    // A header function no C object defines: an exported stub, read by its
+    // type as an extern is, so no linker is left a symbol to resolve.
     const Header = struct {
-        // A header function no C object defines: an exported stub, read by its
-        // type as an extern is, so no linker is left a symbol to resolve.
         pub export fn cgltf_future_thing(kind: c.types.Type) c.types.Size {
             _ = kind;
             return 0;

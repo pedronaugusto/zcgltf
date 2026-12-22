@@ -1,9 +1,12 @@
 {
+  "site": {"description": "Bindings for cgltf, the glTF 2.0 parser and writer: every function, layouts checked at compile time", "category": "graphics", "license": "MIT"},
+  "policy": "family",
   "sources": ["src"],
   "test_roots": ["src/tests.zig"],
   "test_dependencies": ["shakedown", "cgltf_h"],
+  "binary": ["patches/**"],
   "shipped": {
-    "libs": "the vendored cgltf: the library's one translation unit includes it, and the installed headers are its files"
+    "patches": "the patches over cgltf, which build() applies to the upstream it compiles"
   },
   "docs": {
     "zig build docs -- usage": {
@@ -21,17 +24,12 @@
     ["zig", "build", "check-coverage"],
     ["zig", "build", "check-ignored"]
   ],
-  "glint_paths": ["src", "examples", "ci", "build.zig"],
   "glint": {
     "rules": [
       {"id": "P003", "level": "gate"},
       {"id": "Z026", "level": "gate"},
       {"id": "A001", "level": "gate"},
-      {"id": "A002", "level": "gate"},
-      {"id": "A003", "level": "gate"},
-      {"id": "A004", "level": "gate"},
-      {"id": "A005", "level": "gate"},
-      {"id": "A006", "level": "gate"}
+      {"id": "A004", "level": "gate"}
     ]
   }
 }

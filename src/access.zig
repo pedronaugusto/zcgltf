@@ -4,6 +4,7 @@
 const std = @import("std");
 const aegis = @import("aegis");
 const c = @import("c.zig");
+const span = @import("span.zig");
 const t = c.types;
 
 /// The node's local transform as a column-major 4x4, composing TRS when no
@@ -31,8 +32,7 @@ pub fn bufferViewData(view: *const t.BufferView) ?[]const u8 {
         const end = aegis.int.Checked(usize).init(view.offset).add(view.size) catch return null;
         aegis.bounded.Limit(usize).init(buffer.size).check(end.raw()) catch return null;
     }
-    const ptr = c.access.cgltf_buffer_view_data(view) orelse return null;
-    return ptr[0..view.size];
+    return span.of(u8, c.access.cgltf_buffer_view_data(view) orelse return null, view.size);
 }
 
 /// The primitive's accessor for (`attribute_type`, `index`), or null.

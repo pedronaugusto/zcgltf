@@ -4,6 +4,7 @@
 const std = @import("std");
 const aegis = @import("aegis");
 const c = @import("c.zig");
+const span = @import("span.zig");
 const t = c.types;
 const failure_ = @import("failure.zig");
 const memory = @import("memory.zig");
@@ -79,8 +80,7 @@ pub fn parseFile(options: *const t.Options, path: [:0]const u8, failure: *Failur
 /// before decoding it (cgltf.h:1514, 1325); a claim the URI cannot encode is
 /// refused first, as the `IoError` upstream returns after allocating.
 pub fn loadBuffers(options: *const t.Options, data: *t.Data, gltf_path: ?[:0]const u8, failure: *Failure) Error!void {
-    const buffers: []const t.Buffer = if (data.buffers) |many| many[0..data.buffers_count] else &.{};
-    for (buffers, 0..) |*buffer, i| {
+    for (span.of(t.Buffer, data.buffers, data.buffers_count), 0..) |*buffer, i| {
         if (!claimFits(buffer)) return failure_.refuse(failure, .load_buffers, .claim_past_encoding, .buffer(i), error.IoError);
     }
     try check(failure, .load_buffers, c.document.cgltf_load_buffers(options, data, if (gltf_path) |p| p.ptr else null));
@@ -105,8 +105,8 @@ pub fn loadBufferBase64(options: *const t.Options, size: usize, base64: [:0]cons
     var out: ?*anyopaque = null;
     try check(failure, .load_buffer_base64, c.document.cgltf_load_buffer_base64(options, size, base64.ptr, &out));
     const block = out orelse aegis.assert.never("cgltf_load_buffer_base64 succeeded without a block");
-    // aegis: no-danger: cgltf returns a block of exactly `size` bytes
-    return .{ .bytes = @as([*]u8, @ptrCast(block))[0..size], .memory = options.memory };
+    // cgltf returns a block of exactly `size` bytes
+    return .{ .bytes = span.block(block, size), .memory = options.memory };
 }
 
 /// The most bytes `len` base64 characters encode: six bits each.
@@ -139,8 +139,7 @@ pub fn validate(data: *t.Data, failure: *Failure) Error!void {
 /// and a misaligned vertex attribute: glTF 2.0.1 §3.6.2.4 forbids both and
 /// cgltf_validate checks neither.
 fn checkAlignment(data: *const t.Data, failure: *Failure) Error!void {
-    const accessors = if (data.accessors) |list| list[0..data.accessors_count] else &.{};
-    for (accessors, 0..) |*accessor, i| {
+    for (span.of(t.Accessor, data.accessors, data.accessors_count), 0..) |*accessor, i| {
         const size = c.access.cgltf_component_size(accessor.component_type);
         // An invalid component type has no size; cgltf_validate refuses it.
         if (size == 0) continue;
@@ -153,13 +152,10 @@ fn checkAlignment(data: *const t.Data, failure: *Failure) Error!void {
         };
         return failure_.refuse(failure, .validate, rule, .accessor(i), error.InvalidGltf);
     }
-    const meshes = if (data.meshes) |list| list[0..data.meshes_count] else &.{};
-    for (meshes) |*mesh| {
-        const primitives = if (mesh.primitives) |list| list[0..mesh.primitives_count] else &.{};
-        for (primitives) |*primitive| {
+    for (span.of(t.Mesh, data.meshes, data.meshes_count)) |*mesh| {
+        for (span.of(t.Primitive, mesh.primitives, mesh.primitives_count)) |*primitive| {
             try checkVertexAttributes(data, primitive.attributes, primitive.attributes_count, failure);
-            const targets = if (primitive.targets) |list| list[0..primitive.targets_count] else &.{};
-            for (targets) |*target| try checkVertexAttributes(data, target.attributes, target.attributes_count, failure);
+            for (span.of(t.MorphTarget, primitive.targets, primitive.targets_count)) |*target| try checkVertexAttributes(data, target.attributes, target.attributes_count, failure);
         }
     }
 }
@@ -168,8 +164,7 @@ fn checkAlignment(data: *const t.Data, failure: *Failure) Error!void {
 /// boundary in its view, which §3.6.2.4 also requires: its offset, and its
 /// stride (the view's, or the element's size when the view sets none).
 fn checkVertexAttributes(data: *const t.Data, list: ?[*]t.Attribute, count: usize, failure: *Failure) Error!void {
-    const attributes = if (list) |many| many[0..count] else &.{};
-    for (attributes) |*attribute| {
+    for (span.of(t.Attribute, list, count)) |*attribute| {
         const accessor = attribute.data orelse continue;
         if (accessor.buffer_view == null) continue;
         const rule: failure_.Rule = if (accessor.offset % 4 != 0)
