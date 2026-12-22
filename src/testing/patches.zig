@@ -187,3 +187,35 @@ test "JSON longer than an int counts is refused" {
     defer c.document.cgltf_free(out);
     try std.testing.expectEqual(zcgltf.Result.invalid_json, c.document.cgltf_parse_file(&options, "long.gltf", &out));
 }
+
+/// The document as cgltf writes it, from the testing allocator.
+fn written(data: *const zcgltf.Data) ![]u8 {
+    const options = std.mem.zeroes(zcgltf.Options);
+    const needed = c.write.cgltf_write(&options, null, 0, data);
+    const text = try std.testing.allocator.alloc(u8, needed);
+    errdefer std.testing.allocator.free(text);
+    try std.testing.expectEqual(needed, c.write.cgltf_write(&options, text.ptr, text.len, data));
+    return text;
+}
+
+fn expectWritten(data: *const zcgltf.Data, parts: []const []const u8) !void {
+    const text = try written(data);
+    defer std.testing.allocator.free(text);
+    for (parts) |part| if (std.mem.find(u8, text, part) == null) {
+        std.log.err("not written: {s}\nin:\n{s}", .{ part, text });
+        return error.NotWritten;
+    };
+}
+
+test "an offset and a count past an int are written whole" {
+    const document = try parsed(
+        \\"accessors":[{"bufferView":0,"byteOffset":4294967297,"componentType":5121,"count":2147483648,"type":"SCALAR",
+        \\"sparse":{"count":4294967296,"indices":{"bufferView":0,"byteOffset":6442450944,"componentType":5121},"values":{"bufferView":0,"byteOffset":8589934592}}}],
+        \\"bufferViews":[{"buffer":0,"byteLength":4}],"buffers":[{"byteLength":4}]
+    );
+    defer document.deinit();
+    try expectWritten(document.data, &.{
+        "\"byteOffset\": 4294967297", "\"count\": 2147483648",      "\"count\": 4294967296",
+        "\"byteOffset\": 6442450944", "\"byteOffset\": 8589934592",
+    });
+}

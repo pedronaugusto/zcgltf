@@ -1,0 +1,45 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Pedro Augusto <16762743+pedronaugusto@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 20:56:47 +0000
+Subject: [PATCH] write offsets and counts at their whole width
+
+cgltf_write put an accessor's offset and count, and its sparse parts',
+through int (cgltf_write.h:1096-1116): from 2^31 on they came out negative
+or as another number.
+---
+ cgltf_write.h | 10 +++++-----
+ 1 file changed, 5 insertions(+), 5 deletions(-)
+
+diff --git a/cgltf_write.h b/cgltf_write.h
+index dd3f82c..d27929a 100644
+--- a/cgltf_write.h
++++ b/cgltf_write.h
+@@ -1093,8 +1093,8 @@ static void cgltf_write_accessor(cgltf_write_context* context, const cgltf_acces
+ 	cgltf_write_strprop(context, "type", cgltf_str_from_type(accessor->type));
+ 	cgltf_size dim = cgltf_dim_from_type(accessor->type);
+ 	cgltf_write_boolprop_optional(context, "normalized", (bool)accessor->normalized, false);
+-	cgltf_write_sizeprop(context, "byteOffset", (int)accessor->offset, 0);
+-	cgltf_write_intprop(context, "count", (int)accessor->count, -1);
++	cgltf_write_sizeprop(context, "byteOffset", accessor->offset, 0);
++	cgltf_write_sizeprop(context, "count", accessor->count, SIZE_MAX);
+ 	if (accessor->has_min)
+ 	{
+ 		cgltf_write_floatarrayprop(context, "min", accessor->min, dim);
+@@ -1106,14 +1106,14 @@ static void cgltf_write_accessor(cgltf_write_context* context, const cgltf_acces
+ 	if (accessor->is_sparse)
+ 	{
+ 		cgltf_write_line(context, "\"sparse\": {");
+-		cgltf_write_intprop(context, "count", (int)accessor->sparse.count, 0);
++		cgltf_write_sizeprop(context, "count", accessor->sparse.count, SIZE_MAX);
+ 		cgltf_write_line(context, "\"indices\": {");
+-		cgltf_write_sizeprop(context, "byteOffset", (int)accessor->sparse.indices_byte_offset, 0);
++		cgltf_write_sizeprop(context, "byteOffset", accessor->sparse.indices_byte_offset, 0);
+ 		CGLTF_WRITE_IDXPROP("bufferView", accessor->sparse.indices_buffer_view, context->data->buffer_views);
+ 		cgltf_write_intprop(context, "componentType", cgltf_int_from_component_type(accessor->sparse.indices_component_type), 0);
+ 		cgltf_write_line(context, "}");
+ 		cgltf_write_line(context, "\"values\": {");
+-		cgltf_write_sizeprop(context, "byteOffset", (int)accessor->sparse.values_byte_offset, 0);
++		cgltf_write_sizeprop(context, "byteOffset", accessor->sparse.values_byte_offset, 0);
+ 		CGLTF_WRITE_IDXPROP("bufferView", accessor->sparse.values_buffer_view, context->data->buffer_views);
+ 		cgltf_write_line(context, "}");
+ 		cgltf_write_line(context, "}");
