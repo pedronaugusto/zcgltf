@@ -36,6 +36,8 @@ or write memory that was not its own. Each of these is in the 0.2.0 tag:
   a `\u` with fewer than four digits; `parse` keeps no such string.
 - A sampler's filter or wrap mode outside glTF's list was an invalid value
   of an exhaustive enum: a `switch` on one is undefined in a release build.
+- `c.access.cgltf_copy_extras_json` wrote up to two bytes past a destination
+  as long as the extras or a byte shorter, and before one of no bytes.
 - `nodeTransformWorld` never returned for a node that is its own ancestor,
   which `validate` refuses and `parse` does not.
 

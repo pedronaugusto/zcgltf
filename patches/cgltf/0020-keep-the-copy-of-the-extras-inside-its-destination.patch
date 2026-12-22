@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Pedro Augusto <16762743+pedronaugusto@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 22:43:06 +0000
+Subject: [PATCH] keep the copy of the extras inside its destination
+
+cgltf_copy_extras_json took a destination of one byte fewer than the text,
+or of as many, for one with room for the text and its end (cgltf.h:1817), and
+wrote up to two bytes past it. One of no bytes had a zero written before it.
+---
+ cgltf.h | 7 ++++++-
+ 1 file changed, 6 insertions(+), 1 deletion(-)
+
+diff --git a/cgltf.h b/cgltf.h
+index 3c6df4a..638aa36 100644
+--- a/cgltf.h
++++ b/cgltf.h
+@@ -1879,7 +1879,12 @@ cgltf_result cgltf_copy_extras_json(const cgltf_data* data, const cgltf_extras*
+ 		return cgltf_result_invalid_options;
+ 	}
+ 
+-	if (*dest_size + 1 < json_size)
++	if (*dest_size == 0)
++	{
++		return cgltf_result_invalid_options;
++	}
++
++	if (*dest_size <= json_size)
+ 	{
+ 		strncpy(dest, data->json + extras->start_offset, *dest_size - 1);
+ 		dest[*dest_size - 1] = 0;

@@ -285,3 +285,21 @@ test "a float JSON has no number for makes the write return 0" {
         value.* = finite;
     }
 }
+
+test "the extras are copied inside their destination, whatever its size" {
+    const text = "{\"a\":1}";
+    const document = try parsed("\"extras\":" ++ text);
+    defer document.deinit();
+    for (1..text.len + 3) |room| {
+        var bytes: [text.len + 4]u8 = @splat(0xa5);
+        var size: usize = room;
+        try std.testing.expectEqual(zcgltf.Result.success, c.access.cgltf_copy_extras_json(document.data, &document.data.extras, &bytes, &size));
+        const held = @min(room - 1, text.len);
+        try std.testing.expectEqualStrings(text[0..held], bytes[0..held]);
+        try std.testing.expectEqual(@as(u8, 0), bytes[held]);
+        for (bytes[room..]) |byte| try std.testing.expectEqual(@as(u8, 0xa5), byte);
+    }
+    var byte: [1]u8 = .{0xa5};
+    var none: usize = 0;
+    try std.testing.expectEqual(zcgltf.Result.invalid_options, c.access.cgltf_copy_extras_json(document.data, &document.data.extras, &byte, &none));
+}
