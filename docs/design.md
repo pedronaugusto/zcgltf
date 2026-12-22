@@ -89,7 +89,7 @@ has the same reads.
 
 ### Moving the pin
 
-1. `bay add --name cgltf git+https://github.com/jkuhlmann/cgltf?ref=<tag>`,
+1. `bay add --name cgltf git+https://github.com/jkuhlmann/cgltf#<commit>`, the new tag's,
    then update the table above and the version named in `README.md` and
    `src/zcgltf.zig`.
 2. In a checkout of the new tag, `git am` the series, drop a patch upstream
