@@ -128,3 +128,19 @@ test "indices are unpacked into every size, from a view with a stride too" {
     var none: [3]u32 = undefined;
     try std.testing.expectEqual(@as(usize, 0), c.access.cgltf_accessor_unpack_indices(accessor, &none, 3, 3));
 }
+
+test "a normalized signed component is never below -1" {
+    const document = try parsed(
+        \\"accessors":[{"bufferView":0,"componentType":5120,"normalized":true,"count":3,"type":"SCALAR"},
+        \\{"bufferView":0,"byteOffset":4,"componentType":5122,"normalized":true,"count":3,"type":"SCALAR"}],
+        \\"bufferViews":[{"buffer":0,"byteLength":10}],"buffers":[{"byteLength":10}]
+    );
+    defer document.deinit();
+    const payload = std.mem.toBytes([_]i8{ -128, -127, 127, 0 }) ++ std.mem.toBytes([_]i16{ -32768, -32767, 32767 });
+    lend(document.data, &payload);
+    for (document.data.accessors.?[0..2]) |*accessor| {
+        var out: [3]f32 = undefined;
+        try std.testing.expectEqual(@as(usize, 3), c.access.cgltf_accessor_unpack_floats(accessor, &out, 3));
+        try std.testing.expectEqualSlices(f32, &.{ -1, -1, 1 }, &out);
+    }
+}
