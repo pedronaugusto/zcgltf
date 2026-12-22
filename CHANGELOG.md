@@ -7,8 +7,60 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 
 ## [Unreleased]
 
+### Security
+
+A document from outside could make 0.2.0, and every release before it, read
+or write memory that was not its own. Each of these is in the 0.2.0 tag:
+
+- `unpackFloats` wrote a sparse accessor's values past the slice it was
+  given, wherever the document's sparse indices said. `validate` refuses an
+  index past the accessor's count; a caller who gave a shorter slice than
+  `unpackFloatsCount` was overrun by a valid document.
+- `unpackFloats` read sparse values past their view when the base view has a
+  stride (`cgltf.h:2436`).
+- `validate` worked out where an accessor, a view and a sparse part end with
+  sums that wrap (`cgltf.h:1605`, `1615`, `1616`, `1648`), so a document
+  could claim offsets of terabytes and pass, and be read there. It read
+  sparse indices before it checked the view they are in, so it could be made
+  to read past the buffer itself.
+- Every reader trusted that `validate` had run. On a document nobody
+  validated, or one whose buffers were loaded after it, `readFloat`,
+  `readUint`, `readIndex`, `unpackFloats` and `unpackIndices` read wherever
+  the document's offsets said.
+- `unpackIndices` returned a prefix it had not written, the caller's
+  uninitialized memory, for `u64`, and for `u8` from a view with a stride.
+- `parse` wrote through a null pointer when the allocation of a primitive's
+  material mappings was refused.
+- `parse` of JSON of 2 GiB or more could index in front of the text.
+- `decodeString` read and wrote past a string that ends in a backslash or in
+  a `\u` with fewer than four digits; `parse` keeps no such string.
+- A sampler's filter or wrap mode outside glTF's list was an invalid value
+  of an exhaustive enum: a `switch` on one is undefined in a release build.
+- `nodeTransformWorld` never returned for a node that is its own ancestor,
+  which `validate` refuses and `parse` does not.
+
 ### Breaking
 
+- `nodeTransformWorld` returns `NodeError![16]f32`: `error.NodesLoop` for a
+  node whose parents go round.
+- `loadBuffers` takes no options: it allocates and reads through the hooks
+  the document was parsed with, which free what it loaded. Other options than
+  the parse's would have been freed through the wrong hooks.
+- `FilterType` and `WrapMode` are open enums, so a `switch` needs an `else`
+  or a `_` prong.
+- `readUint` is false for a float accessor, which it read as zeros.
+  `unpackIndices`, `unpackIndicesCount` and `readIndex` return nothing for an
+  accessor that is not scalars of u8, u16 or u32 in a view.
+- `writeFile` writes the type the document was parsed from when
+  `options.type` is `.invalid`, where it wrote JSON and lost a GLB's bin
+  chunk. It refuses JSON, as `InvalidOptions`, while a buffer is in the bin
+  chunk alone. `WriteError` has `Canceled`, which was `IoError`, and
+  `Refusal.Reason` has `canceled`.
+- `writeFile` renames over its destination, so a symbolic link there is
+  replaced and not followed. A destination that cannot be opened is
+  `IoError`; only a directory that is not there is `FileNotFound`.
+- `validate` refuses a sparse accessor whose indices or values are
+  misaligned, which glTF 2.0.1 §5.3.1 and §5.4 forbid.
 - `parse`, `parseFile`, `loadBuffers`, `loadBufferBase64`, `validate`,
   `writeFile` and `writeAlloc` take a `*Failure` last, and `check` takes the
   `*Failure` and the `Call` before the result. A refusal pushes one `Frame`:
@@ -46,10 +98,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 - `Level` and `Reached`, airlock's, as `writeFile` takes and returns them.
 - `WriteError`, what `writeFile` refuses with.
 - `Document` and `Decoded`.
+- `validate` names what it refuses: a view past its buffer, an accessor or a
+  sparse part past its view, a sparse index past the count, a component type
+  or a type glTF does not define, a node that is its own ancestor. The errors
+  are the ones cgltf gave for them.
+- `NodeError`.
 
 ### Changed
 
-- cgltf is a dependency pinned by hash, its two patches a `git format-patch`
+- cgltf is a dependency pinned by hash, its patches a `git format-patch`
   series in `patches/cgltf` that
   [retrofit](https://github.com/pedronaugusto/retrofit) applies in the build,
   exactly or not at all. The vendored copy in `libs/` is gone, and the test
@@ -73,8 +130,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   refused write leaves the destination old or new and whole, never torn,
   and every refusal, a short write or a failed sync or rename among them,
   is a frame.
-- `writeAlloc` returned a refused allocation with no frame; it pushes
-  `out_of_memory`.
+- A normalized signed component reads no lower than -1, as glTF 2.0.1 §3.11
+  gives it; -128 read as -1.0079.
+- `decodeString` decodes a surrogate pair to its one character, where it
+  wrote bytes that are not UTF-8, and half a pair to U+FFFD.
+- A document written keeps the names in its `extensionsUsed` and
+  `extensionsRequired`, its asset's `minVersion`, and an accessor's offsets
+  and counts past 2^31. A string is escaped where JSON needs it, a float
+  that is infinite or not a number is refused by name, and no locale's comma
+  is written in a number.
+- `FileReader` takes a read that returns nothing for what it is, and reads
+  again; a file that ended early is `short`, not `unreadable`.
 
 ## [0.2.0] - 2026-10-25
 

@@ -16,10 +16,13 @@ the map the gate holds):
 2. **The externs**, `src/c/document.zig`, `access.zig`, `index.zig` and
    `write.zig`: every function both headers declare, hand-written. `extern`
    appears nowhere else in the package's own code.
-3. **The idiomatic layer**, `src/document.zig`, `access.zig`, `indices.zig`,
+3. **The claims**, `src/claims.zig`: whether each view, accessor and node of
+   a document is where it says, by checked arithmetic. `validate` and every
+   reader go through it before they call cgltf.
+4. **The idiomatic layer**, `src/document.zig`, `access.zig`, `indices.zig`,
    `memory.zig`, `file.zig` and `writer.zig`: error unions, slices, the
    adapters and the guards described below.
-4. **The bindings**, `src/zcgltf.zig`: everything above re-exported flat, and
+5. **The bindings**, `src/zcgltf.zig`: everything above re-exported flat, and
    `zcgltf.c` for the raw surface.
 
 The library is one C translation unit, `src/cgltf_impl.c`, which defines
@@ -49,7 +52,10 @@ upstream's in the patches and the patched header's elsewhere.
 
 ### The patches
 
-Two, applied in this order. A fix for each belongs upstream too.
+Fifteen, applied in this order; each message has its lines and its reason. A
+fix for each belongs upstream too. `src/testing/patches.zig` calls the raw C
+surface for each from `0003` on, since `zcgltf.c`'s callers have only the
+patches where the idiomatic layer refuses first.
 
 **`0001`, the attribute count.** Upstream's
 `cgltf_parse_json_attribute_list` stores a list's count before allocating
@@ -87,14 +93,33 @@ stops at `cgltf.h:2236`, and the fuzz properties, whose cases start at an odd
 address, stop on a misaligned load too. Patched, all of them pass. Master `85cd62382d`
 has the same reads.
 
+**`0003` to `0015`**, from the review of 2026-12-22, which read upstream
+with a hostile document in mind:
+
+| patch | upstream |
+|---|---|
+| `0003` | a sparse index wrote past the slice `unpack_floats` was given |
+| `0004` | sparse values were read at the base view's stride; glTF 2.0.1 §5.4: "The elements are tightly packed" |
+| `0005` | `cgltf_validate`'s sums and products wrapped, and it read indices before it checked the views they are in |
+| `0006` | a refused allocation of material mappings was written through |
+| `0007` | `unpack_indices` returned the count for 8-byte indices, and for 1-byte ones with a stride, and wrote none |
+| `0008` | a normalized -128 read below -1; §3.11 gives `max(c / 127.0, -1.0)` |
+| `0009` | `decode_string` read past a string that ends in a backslash or a short `\u`, and wrote a surrogate pair as no UTF-8 |
+| `0010` | JSON of 2 GiB or more made the tokenizer's `int` positions negative |
+| `0011` | the writer put offsets and counts through `int` |
+| `0012` | the writer named `minVersion` `min_version` |
+| `0013` | the writer put strings between quotes unescaped |
+| `0014` | the writer replaced a document's extension names with the ones it knows |
+| `0015` | the writer printed `inf` and `nan`, and a comma for a point in some locales |
+
 ### Moving the pin
 
 1. `bay add --name cgltf git+https://github.com/jkuhlmann/cgltf#<commit>`, the new tag's,
    then update the table above and the version named in `README.md` and
    `src/zcgltf.zig`.
 2. In a checkout of the new tag, `git am` the series, drop a patch upstream
-   has taken, and write it again with `git format-patch --zero-commit
-   --no-signature`.
+   has taken, and write it again with `git format-patch --no-numbered
+   --zero-commit --no-signature`.
 3. `bay test`. The ABI check refuses any changed layout, signature or
    enumerator, and any function the headers declare that no extern binds.
 4. Re-read "What upstream does" below; the citations make that mechanical.
@@ -115,25 +140,44 @@ has the same reads.
   yields a garbage index. `indexOf` refuses an object that is not an
   element of the document's array, by address, before the helper runs, and
   brands the index with its type.
-- **Accessor and view reads trust the document.** Upstream's per-element
-  readers compute `offset + stride * index` against nothing (`cgltf.h:2371`,
-  `2515`, `2534`); `readFloat`, `readUint` and `readIndex` refuse an index
-  past the accessor's count. `cgltf_buffer_view_data` adds the view's offset
-  to its buffer unchecked; `bufferViewData` refuses a view that runs past its
-  buffer, which only `validate` would otherwise catch. Call `validate`
-  before reading a document from outside: it bounds every accessor and view.
-- **Alignment is not validated.** glTF 2.0.1 §3.6.2.4 requires an accessor's
-  offset into its view and into its buffer, and its view's stride, to be
-  multiples of its component size; `cgltf_validate` checks none of it.
-  `validate` refuses such an accessor as `InvalidGltf` before
-  `cgltf_validate` runs. The spec puts no such rule on a sparse accessor's
-  offsets (§5.3.2, §5.4.2), so those are not refused; the aligned-reads patch
-  makes reading them defined. `validate` also refuses a vertex attribute,
-  of a primitive or of a morph target, whose elements do not each start on
-  a 4-byte boundary in its view, §3.6.2.4's other rule: its offset, and its
-  stride, the view's or the element's size when the view sets none.
+- **Accessor and view reads trust the document.** Upstream's readers add the
+  document's offsets and strides to a pointer and read (`cgltf.h:2371`,
+  `2515`, `2534`), on the word of a `cgltf_validate` that nobody has to have
+  called, or that ran before the buffers were loaded. `src/claims.zig` works
+  out each span with checked arithmetic: the accessor's elements, its sparse
+  indices and its sparse values inside their views, and the views inside
+  their buffers. `validate` refuses by it with the rule and the object, and
+  `readFloat`, `readUint`, `readIndex`, `unpackFloats`, `unpackIndices` and
+  `bufferViewData` ask it on every call, so they return nothing where they
+  would read past, whatever was validated. A sparse index is checked where it
+  is read: past the accessor's count it refuses the read, past the caller's
+  slice its value is left out, as the elements of the base are.
+- **Alignment is not validated.** glTF 2.0.1 (2021-10-11, read 2026-12-22)
+  §3.6.2.4: "The offset of an accessor into a bufferView [...] and the offset
+  of an accessor into a buffer [...] MUST be a multiple of the size of the
+  accessor's component type", and a stated `byteStride` too. §5.3.1, of a
+  sparse accessor's indices: "The buffer view and the optional byteOffset
+  MUST be aligned to the componentType byte length." §5.4, of its values:
+  "The elements are tightly packed. Data MUST be aligned following the same
+  rules as the base accessor." `cgltf_validate` checks none of it.
+  `validate` refuses each as `InvalidGltf`, naming the rule. It also refuses
+  a vertex attribute, of a primitive or of a morph target, whose elements do
+  not each start on a 4-byte boundary in its view, §3.6.2.4's other rule: its
+  offset, and its stride, the view's or the element's size when the view sets
+  none.
+- **A document's nodes can go round.** cgltf refuses a node with two parents,
+  not one that is its own ancestor, and `cgltf_node_transform_world` climbs
+  for as long as there is a parent. `nodeTransformWorld` returns
+  `error.NodesLoop` for such a node, and `validate` refuses the document. It
+  is the one climb: `cgltf_validate` stops at a loop, and nothing else in
+  cgltf follows a parent, a child or a skeleton.
+- **The sampler's filters and wrap modes are the document's own integers.**
+  cgltf casts them to its enums unchecked, so `FilterType` and `WrapMode` are
+  open enums. Every other enum it fills it picks by comparison.
 - **`unpackIndices` writes nothing when `T` is narrower than the accessor's
-  component type** (`cgltf.h:2652`); it does not truncate.
+  component type** (`cgltf.h:2652`); it does not truncate. An accessor that
+  is not scalars of u8, u16 or u32 holds no indices, and upstream read zeros,
+  or a signed or a float component's bits, from one; it is refused.
 - **Some refused allocations are reported as `InvalidGltf`**: upstream's
   string parse returns a JSON error when its allocation fails. The fault
   sweep therefore accepts any error of `Error` when a fault was injected,
@@ -152,7 +196,17 @@ has the same reads.
   returns airlock's `Reached`, what the filesystem did, which can be less
   than was asked. A refused write leaves the destination old, or new and
   whole, never torn; `published_not_durable` is the refusal after the rename.
-  The extern stays in `zcgltf.c`, excused in `ci/coverage.zig`. The writer
+  The extern stays in `zcgltf.c`, excused in `ci/coverage.zig`. Without a
+  type in the options it writes the type the document was parsed from, and it
+  refuses to write as JSON a document whose buffer is in the bin chunk alone.
+- **The writer** keeps a document's strings in the JSON form the parser left
+  them in and escapes only what JSON does not take, so a name set or decoded
+  by the caller goes in as it is; one decoded name reads as an escape, the
+  one with a backslash before one of JSON's escape letters. It refuses a
+  float that is infinite or not a number. The names in `extensionsUsed` and
+  `extensionsRequired` are written as the document has them, though the
+  writer writes no extension it does not know: a reader that lacks a required
+  one refuses the file and does not read it wrong. The writer
   has no handling for `EXT_meshopt_compression`, so a document parsed from
   a compressed asset writes back without the extension.
 - **Deprecated upstream:** `cgltf_copy_extras_json` (`cgltf.h:886`), bound
@@ -188,10 +242,15 @@ misaligned, each case starting at an odd address, and then do everything a
 caller does: load, validate, read each accessor through every reader and
 each view, transform every node, index every object and write the document
 out. Each step refuses, with one frame naming its call, or succeeds, every
-owned object's index resolves, and everything allocated is freed. A third
+owned object's index resolves, what is written parses again, and everything
+allocated is freed. A third
 property hands `loadBufferBase64` mutated base64 text and any claimed size:
 it refuses with one frame or decodes exactly the size, and the bytes are
-freed through their hooks. `bay fuzz` hands the same properties to Zig's
+freed through their hooks. Three more, in `src/testing/layout.zig`, draw no
+bytes but a structure, and hold the readers to a model of it: one accessor's
+views, offsets, counts, strides and sparse part, from the whole range JSON
+states, with the buffer loaded before `validate`, after it or with none;
+nodes whose parents may go round; and a sampler's integers. `bay fuzz` hands the same properties to Zig's
 fuzzer; preflight's hardened tier runs them with runtime safety on.
 `ci/preflight.json` names the four entry points under `fuzz.parsers`:
 preflight's report, which finds a parser by its name and parameters, found

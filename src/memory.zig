@@ -15,7 +15,7 @@ const t = @import("c.zig").types;
 
 /// A `MemoryOptions` backed by `allocator`. The POINTER is captured as
 /// `user_data`, so it must outlive every use of these options — including
-/// the final `free` of any document parsed with them.
+/// the final `Document.deinit` of any document parsed with them.
 pub fn memoryOptions(allocator: *const std.mem.Allocator) t.MemoryOptions {
     return .{
         .alloc_func = zigAlloc,

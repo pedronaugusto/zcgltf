@@ -75,13 +75,14 @@ fetches cgltf itself, pinned by hash.
   enumerator drifts from the headers, or if a header function is not bound.
 - An idiomatic layer: one `Error` set for `cgltf_result`, each refusal
   pushing a frame onto the caller's `Failure` that names the call, the rule
-  and the object it refused, slices in and out, and one `indexOf` for every
+  and the object it refused (it keeps the first four; `reset` empties it for
+  the next document), slices in and out, and one `indexOf` for every
   object type, returning an index branded with its type.
 - Documents are untrusted input. `parse` takes an `Input`; a buffer size a
-  data URI cannot encode, an accessor index past its count, a buffer view
-  running past its buffer, an accessor misaligned for its component type
-  and an object the document does not hold are refused before upstream
-  reads or allocates them.
+  data URI cannot encode, an object the document does not hold, and an
+  accessor, a sparse part or a view that is not inside what holds it are
+  refused before upstream reads or allocates them, by every reader and
+  whether or not `validate` was called. `validate` says which object and why.
 - Allocation through any `std.mem.Allocator` (`memoryOptions`), file reads
   through `std.Io` with a byte limit and the reason for each refusal
   (`fileOptions`), and serialization into a Zig allocator (`writeAlloc`).
@@ -89,13 +90,10 @@ fetches cgltf itself, pinned by hash.
 - `writeFile` replaces a file atomically at the durability `Level` you ask
   for and returns what the filesystem `Reached`: the destination is the old
   file, or the new one whole.
-- cgltf is upstream's v1.15, pinned by hash, with two patches the build
-  applies exactly or fails: [the first](patches/cgltf/0001-set-an-attribute-list-s-count-only-once-its-array-ex.patch)
-  fixes a crash in `cgltf_parse_json_attribute_list` (`cgltf.h:2928`) when
-  an allocation is refused mid-parse, and
-  [the second](patches/cgltf/0002-read-every-multi-byte-component-through-memcpy.patch)
-  makes the component reads (`cgltf.h:1566`, `2217`) defined at a misaligned
-  address.
+- cgltf is upstream's v1.15, pinned by hash, with fifteen patches the build
+  applies exactly or fails: reads and writes past what holds them, sums that
+  wrap, a crash when an allocation is refused, and what the writer lost.
+  [docs/design.md](docs/design.md#the-patches) lists each.
 
 | | |
 |---|---|

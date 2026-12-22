@@ -7,7 +7,8 @@
 //!     reverse sweep fails the build if a header function is ever missing.
 //!   * The idiomatic layer — error-union and slice wrappers in the per-area
 //!     files (`src/document.zig`, `src/access.zig`, …), re-exported flat
-//!     below, plus the Zig-allocator adapter (`src/memory.zig`) and the
+//!     below, each reading only what `src/claims.zig` found inside its
+//!     view, plus the Zig-allocator adapter (`src/memory.zig`) and the
 //!     Zig-file-backed reader (`src/file.zig`).
 //!   * The type re-exports — the document model under its Zig names, so a
 //!     caller never has to spell `c.types.…`.
