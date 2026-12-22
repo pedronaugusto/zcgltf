@@ -21,6 +21,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("src/zcgltf.zig"),
         .target = target,
         .optimize = optimize,
+        .link_libc = true, // src/file.zig and src/memory.zig use its malloc and free
         .imports = moduleImports(b, target, optimize),
     });
     module.linkLibrary(lib);
