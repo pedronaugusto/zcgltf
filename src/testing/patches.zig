@@ -66,3 +66,48 @@ test "sparse values are read tightly packed, whatever the base view's stride" {
     try std.testing.expectEqual(@as(usize, 2), c.access.cgltf_accessor_unpack_floats(&document.data.accessors.?[0], &out, 2));
     try std.testing.expectEqualSlices(f32, &.{ 8, 9 }, &out);
 }
+
+test "a span whose end wraps does not pass for one inside its view" {
+    const tail = "\"bufferViews\":[{\"buffer\":0,\"byteLength\":12}],\"buffers\":[{\"byteLength\":12}]";
+    inline for (.{
+        // Each ends inside 12 bytes when its sum or product is taken modulo 2^64.
+        "\"accessors\":[{\"bufferView\":0,\"byteOffset\":4611686018427387904,\"componentType\":5126,\"count\":3458764513820540929,\"type\":\"SCALAR\"}]," ++ tail,
+        "\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":4611686018427387905,\"type\":\"VEC4\"}]," ++ tail,
+        "\"accessors\":[{\"componentType\":5126,\"count\":4,\"type\":\"SCALAR\",\"sparse\":{\"count\":4611686018427387904,\"indices\":{\"bufferView\":0,\"componentType\":5125},\"values\":{\"bufferView\":0}}}]," ++ tail,
+        "\"bufferViews\":[{\"buffer\":0,\"byteOffset\":9223372036854775807,\"byteLength\":9223372036854775807},{\"buffer\":0,\"byteOffset\":8,\"byteLength\":8}],\"buffers\":[{\"byteLength\":12}]",
+        "\"bufferViews\":[{\"buffer\":0,\"byteLength\":0,\"extensions\":{\"EXT_meshopt_compression\":{\"buffer\":0,\"byteLength\":4,\"byteStride\":4,\"count\":4611686018427387904,\"mode\":\"ATTRIBUTES\"}}}],\"buffers\":[{\"byteLength\":12}]",
+    }) |body| {
+        const document = try parsed(body);
+        defer document.deinit();
+        try std.testing.expect(c.document.cgltf_validate(document.data) != .success);
+    }
+}
+
+test "validate reads no index from a view it has not placed in its buffer" {
+    // The indices' view starts a terabyte past its buffer.
+    const document = try parsed(
+        \\"accessors":[{"componentType":5126,"count":4,"type":"SCALAR","sparse":{"count":2,
+        \\"indices":{"bufferView":0,"componentType":5121},"values":{"bufferView":1}}}],
+        \\"bufferViews":[{"buffer":0,"byteOffset":1099511627776,"byteLength":2},{"buffer":0,"byteOffset":4,"byteLength":8}],
+        \\"buffers":[{"byteLength":12}]
+    );
+    defer document.deinit();
+    const payload = sparsePayload(0, 1);
+    lend(document.data, &payload);
+    try std.testing.expectEqual(zcgltf.Result.data_too_short, c.document.cgltf_validate(document.data));
+}
+
+test "validate reads a decoded view's indices from the view's own bytes" {
+    const document = try parsed(sparse_zeros);
+    defer document.deinit();
+    // The buffer's own indices name no element; the decoded ones do.
+    const payload = sparsePayload(9, 9);
+    lend(document.data, &payload);
+    try std.testing.expectEqual(zcgltf.Result.data_too_short, c.document.cgltf_validate(document.data));
+    var indices = [_]u8{ 0, 1 };
+    const view = &document.data.buffer_views.?[0];
+    view.data = &indices;
+    // Not the document's to free.
+    defer view.data = null;
+    try std.testing.expectEqual(zcgltf.Result.success, c.document.cgltf_validate(document.data));
+}

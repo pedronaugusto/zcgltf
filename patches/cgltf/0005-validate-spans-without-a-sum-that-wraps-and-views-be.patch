@@ -1,0 +1,184 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Pedro Augusto <16762743+pedronaugusto@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 20:56:44 +0000
+Subject: [PATCH] validate spans without a sum that wraps, and views before
+ what reads them
+
+cgltf_validate worked out the end of an accessor, of its sparse parts, of a
+buffer view and of a compressed region with sums and products of the
+document's own numbers (cgltf.h:1605, 1615, 1616, 1648, 1654, 1658), which
+wrap: an accessor of 3458764513820540929 floats at offset 2^62 passed for one
+that ends inside a view of 4 bytes. It also read sparse and primitive indices
+before it had checked that their views lie inside their buffers (1627, 1720),
+so it read past the buffer itself. Spans are now compared by subtraction and
+division, and the views come first. The indices are read where the accessor
+functions read them, from the view's own data when an extension decoded it.
+---
+ cgltf.h | 99 ++++++++++++++++++++++++++++++++-------------------------
+ 1 file changed, 56 insertions(+), 43 deletions(-)
+
+diff --git a/cgltf.h b/cgltf.h
+index 8edd526..d7bcddc 100644
+--- a/cgltf.h
++++ b/cgltf.h
+@@ -1552,7 +1552,7 @@ static float cgltf_load_f32(const void* in) { float v; memcpy(&v, in, sizeof(v))
+ 
+ static cgltf_size cgltf_calc_index_bound(cgltf_buffer_view* buffer_view, cgltf_size offset, cgltf_component_type component_type, cgltf_size count)
+ {
+-	char* data = (char*)buffer_view->buffer->data + offset + buffer_view->offset;
++	const uint8_t* data = cgltf_buffer_view_data(buffer_view) + offset;
+ 	cgltf_size bound = 0;
+ 
+ 	switch (component_type)
+@@ -1560,7 +1560,7 @@ static cgltf_size cgltf_calc_index_bound(cgltf_buffer_view* buffer_view, cgltf_s
+ 	case cgltf_component_type_r_8u:
+ 		for (size_t i = 0; i < count; ++i)
+ 		{
+-			cgltf_size v = ((unsigned char*)data)[i];
++			cgltf_size v = data[i];
+ 			bound = bound > v ? bound : v;
+ 		}
+ 		break;
+@@ -1588,6 +1588,25 @@ static cgltf_size cgltf_calc_index_bound(cgltf_buffer_view* buffer_view, cgltf_s
+ 	return bound;
+ }
+ 
++/* Whether count elements of element_size bytes, stride bytes apart from offset on, end inside size bytes. No step wraps. */
++static cgltf_bool cgltf_span_fits(cgltf_size size, cgltf_size offset, cgltf_size stride, cgltf_size count, cgltf_size element_size)
++{
++	if (offset > size)
++	{
++		return 0;
++	}
++	if (count == 0)
++	{
++		return 1;
++	}
++	size -= offset;
++	if (element_size > size)
++	{
++		return 0;
++	}
++	return stride == 0 || count - 1 <= (size - element_size) / stride;
++}
++
+ #if CGLTF_VALIDATE_ENABLE_ASSERTS
+ #define CGLTF_ASSERT_IF(cond, result) assert(!(cond)); if (cond) return result;
+ #else
+@@ -1596,6 +1615,36 @@ static cgltf_size cgltf_calc_index_bound(cgltf_buffer_view* buffer_view, cgltf_s
+ 
+ cgltf_result cgltf_validate(cgltf_data* data)
+ {
++	for (cgltf_size i = 0; i < data->buffer_views_count; ++i)
++	{
++		CGLTF_ASSERT_IF(data->buffer_views[i].buffer && !cgltf_span_fits(data->buffer_views[i].buffer->size, data->buffer_views[i].offset, 1, data->buffer_views[i].size, 1), cgltf_result_data_too_short);
++
++		if (data->buffer_views[i].has_meshopt_compression)
++		{
++			cgltf_meshopt_compression* mc = &data->buffer_views[i].meshopt_compression;
++
++			CGLTF_ASSERT_IF(mc->buffer == NULL || !cgltf_span_fits(mc->buffer->size, mc->offset, 1, mc->size, 1), cgltf_result_data_too_short);
++
++			CGLTF_ASSERT_IF(data->buffer_views[i].stride && mc->stride != data->buffer_views[i].stride, cgltf_result_invalid_gltf);
++
++			CGLTF_ASSERT_IF(mc->stride == 0 ? data->buffer_views[i].size != 0 : data->buffer_views[i].size % mc->stride != 0 || data->buffer_views[i].size / mc->stride != mc->count, cgltf_result_invalid_gltf);
++
++			CGLTF_ASSERT_IF(mc->mode == cgltf_meshopt_compression_mode_invalid, cgltf_result_invalid_gltf);
++
++			CGLTF_ASSERT_IF(mc->mode == cgltf_meshopt_compression_mode_attributes && !(mc->stride % 4 == 0 && mc->stride <= 256), cgltf_result_invalid_gltf);
++
++			CGLTF_ASSERT_IF(mc->mode == cgltf_meshopt_compression_mode_triangles && mc->count % 3 != 0, cgltf_result_invalid_gltf);
++
++			CGLTF_ASSERT_IF((mc->mode == cgltf_meshopt_compression_mode_triangles || mc->mode == cgltf_meshopt_compression_mode_indices) && mc->stride != 2 && mc->stride != 4, cgltf_result_invalid_gltf);
++
++			CGLTF_ASSERT_IF((mc->mode == cgltf_meshopt_compression_mode_triangles || mc->mode == cgltf_meshopt_compression_mode_indices) && mc->filter != cgltf_meshopt_compression_filter_none, cgltf_result_invalid_gltf);
++
++			CGLTF_ASSERT_IF(mc->filter == cgltf_meshopt_compression_filter_octahedral && mc->stride != 4 && mc->stride != 8, cgltf_result_invalid_gltf);
++
++			CGLTF_ASSERT_IF(mc->filter == cgltf_meshopt_compression_filter_quaternion && mc->stride != 8, cgltf_result_invalid_gltf);
++		}
++	}
++
+ 	for (cgltf_size i = 0; i < data->accessors_count; ++i)
+ 	{
+ 		cgltf_accessor* accessor = &data->accessors[i];
+@@ -1607,9 +1656,7 @@ cgltf_result cgltf_validate(cgltf_data* data)
+ 
+ 		if (accessor->buffer_view)
+ 		{
+-			cgltf_size req_size = accessor->offset + accessor->stride * (accessor->count - 1) + element_size;
+-
+-			CGLTF_ASSERT_IF(accessor->buffer_view->size < req_size, cgltf_result_data_too_short);
++			CGLTF_ASSERT_IF(!cgltf_span_fits(accessor->buffer_view->size, accessor->offset, accessor->stride, accessor->count, element_size), cgltf_result_data_too_short);
+ 		}
+ 
+ 		if (accessor->is_sparse)
+@@ -1617,17 +1664,15 @@ cgltf_result cgltf_validate(cgltf_data* data)
+ 			cgltf_accessor_sparse* sparse = &accessor->sparse;
+ 
+ 			cgltf_size indices_component_size = cgltf_component_size(sparse->indices_component_type);
+-			cgltf_size indices_req_size = sparse->indices_byte_offset + indices_component_size * sparse->count;
+-			cgltf_size values_req_size = sparse->values_byte_offset + element_size * sparse->count;
+ 
+-			CGLTF_ASSERT_IF(sparse->indices_buffer_view->size < indices_req_size ||
+-							sparse->values_buffer_view->size < values_req_size, cgltf_result_data_too_short);
++			CGLTF_ASSERT_IF(!cgltf_span_fits(sparse->indices_buffer_view->size, sparse->indices_byte_offset, indices_component_size, sparse->count, indices_component_size) ||
++							!cgltf_span_fits(sparse->values_buffer_view->size, sparse->values_byte_offset, element_size, sparse->count, element_size), cgltf_result_data_too_short);
+ 
+ 			CGLTF_ASSERT_IF(sparse->indices_component_type != cgltf_component_type_r_8u &&
+ 							sparse->indices_component_type != cgltf_component_type_r_16u &&
+ 							sparse->indices_component_type != cgltf_component_type_r_32u, cgltf_result_invalid_gltf);
+ 
+-			if (sparse->indices_buffer_view->buffer->data)
++			if (cgltf_buffer_view_data(sparse->indices_buffer_view))
+ 			{
+ 				cgltf_size index_bound = cgltf_calc_index_bound(sparse->indices_buffer_view, sparse->indices_byte_offset, sparse->indices_component_type, sparse->count);
+ 
+@@ -1636,38 +1681,6 @@ cgltf_result cgltf_validate(cgltf_data* data)
+ 		}
+ 	}
+ 
+-	for (cgltf_size i = 0; i < data->buffer_views_count; ++i)
+-	{
+-		cgltf_size req_size = data->buffer_views[i].offset + data->buffer_views[i].size;
+-
+-		CGLTF_ASSERT_IF(data->buffer_views[i].buffer && data->buffer_views[i].buffer->size < req_size, cgltf_result_data_too_short);
+-
+-		if (data->buffer_views[i].has_meshopt_compression)
+-		{
+-			cgltf_meshopt_compression* mc = &data->buffer_views[i].meshopt_compression;
+-
+-			CGLTF_ASSERT_IF(mc->buffer == NULL || mc->buffer->size < mc->offset + mc->size, cgltf_result_data_too_short);
+-
+-			CGLTF_ASSERT_IF(data->buffer_views[i].stride && mc->stride != data->buffer_views[i].stride, cgltf_result_invalid_gltf);
+-
+-			CGLTF_ASSERT_IF(data->buffer_views[i].size != mc->stride * mc->count, cgltf_result_invalid_gltf);
+-
+-			CGLTF_ASSERT_IF(mc->mode == cgltf_meshopt_compression_mode_invalid, cgltf_result_invalid_gltf);
+-
+-			CGLTF_ASSERT_IF(mc->mode == cgltf_meshopt_compression_mode_attributes && !(mc->stride % 4 == 0 && mc->stride <= 256), cgltf_result_invalid_gltf);
+-
+-			CGLTF_ASSERT_IF(mc->mode == cgltf_meshopt_compression_mode_triangles && mc->count % 3 != 0, cgltf_result_invalid_gltf);
+-
+-			CGLTF_ASSERT_IF((mc->mode == cgltf_meshopt_compression_mode_triangles || mc->mode == cgltf_meshopt_compression_mode_indices) && mc->stride != 2 && mc->stride != 4, cgltf_result_invalid_gltf);
+-
+-			CGLTF_ASSERT_IF((mc->mode == cgltf_meshopt_compression_mode_triangles || mc->mode == cgltf_meshopt_compression_mode_indices) && mc->filter != cgltf_meshopt_compression_filter_none, cgltf_result_invalid_gltf);
+-
+-			CGLTF_ASSERT_IF(mc->filter == cgltf_meshopt_compression_filter_octahedral && mc->stride != 4 && mc->stride != 8, cgltf_result_invalid_gltf);
+-
+-			CGLTF_ASSERT_IF(mc->filter == cgltf_meshopt_compression_filter_quaternion && mc->stride != 8, cgltf_result_invalid_gltf);
+-		}
+-	}
+-
+ 	for (cgltf_size i = 0; i < data->meshes_count; ++i)
+ 	{
+ 		if (data->meshes[i].weights)
+@@ -1714,7 +1727,7 @@ cgltf_result cgltf_validate(cgltf_data* data)
+ 			CGLTF_ASSERT_IF(indices && indices->type != cgltf_type_scalar, cgltf_result_invalid_gltf);
+ 			CGLTF_ASSERT_IF(indices && indices->stride != cgltf_component_size(indices->component_type), cgltf_result_invalid_gltf);
+ 
+-			if (indices && indices->buffer_view && indices->buffer_view->buffer->data)
++			if (indices && indices->buffer_view && cgltf_buffer_view_data(indices->buffer_view))
+ 			{
+ 				cgltf_size index_bound = cgltf_calc_index_bound(indices->buffer_view, indices->offset, indices->component_type, indices->count);
+ 
