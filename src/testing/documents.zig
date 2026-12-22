@@ -112,7 +112,7 @@ test "every seed document parses, loads and validates" {
         const parsed = try zcgltf.parse(&options, .init(document), &failure);
         defer parsed.deinit();
         const data = parsed.data;
-        try zcgltf.loadBuffers(&options, data, null, &failure);
+        try zcgltf.loadBuffers(data, null, &failure);
         try zcgltf.validate(data, &failure);
         try std.testing.expect(data.buffers.?[0].data != null);
     }
@@ -120,7 +120,7 @@ test "every seed document parses, loads and validates" {
     const parsed = try zcgltf.parseFile(&options, path, &failure);
     defer parsed.deinit();
     const data = parsed.data;
-    try zcgltf.loadBuffers(&options, data, path, &failure);
+    try zcgltf.loadBuffers(data, path, &failure);
     try zcgltf.validate(data, &failure);
     var corner: [3]f32 = undefined;
     try std.testing.expect(zcgltf.readFloat(zcgltf.findAccessor(&data.meshes.?[0].primitives.?[0], .position, 0).?, 1, &corner));
@@ -133,7 +133,7 @@ test "the misaligned seed is refused, and cgltf reads its odd-addressed indices"
     const parsed = try zcgltf.parse(&options, .init(misaligned), &failure);
     defer parsed.deinit();
     const data = parsed.data;
-    try zcgltf.loadBuffers(&options, data, null, &failure);
+    try zcgltf.loadBuffers(data, null, &failure);
     try std.testing.expectError(error.InvalidGltf, zcgltf.validate(data, &failure));
     // The view is in its buffer, so the readers may run; under the C
     // sanitizer a misaligned load in cgltf stops the test.

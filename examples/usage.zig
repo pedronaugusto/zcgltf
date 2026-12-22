@@ -17,7 +17,7 @@ pub fn main(init: std.process.Init) !void {
     const parsed = try zcgltf.parseFile(&options, path, &failure);
     defer parsed.deinit();
     const data = parsed.data;
-    try zcgltf.loadBuffers(&options, data, path, &failure);
+    try zcgltf.loadBuffers(data, path, &failure);
     try zcgltf.validate(data, &failure);
 
     const prim = &data.meshes.?[0].primitives.?[0];

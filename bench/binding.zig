@@ -160,7 +160,7 @@ pub fn main(init: std.process.Init) !void {
     const parsed = try zcgltf.parse(&parse_options, .init(glb), &failure);
     defer parsed.deinit();
     const data = parsed.data;
-    try zcgltf.loadBuffers(&parse_options, data, null, &failure);
+    try zcgltf.loadBuffers(data, null, &failure);
     try zcgltf.validate(data, &failure);
     const out = try gpa.alloc(f32, vertex_count * 3);
     defer gpa.free(out);

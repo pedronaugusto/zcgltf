@@ -120,7 +120,7 @@ fn parseTestAsset(options: *const t.Options) !document.Document {
     var failure: document.Failure = .{};
     const parsed = try document.parseFile(options, test_asset_path, &failure);
     errdefer parsed.deinit();
-    try document.loadBuffers(options, parsed.data, test_asset_path, &failure);
+    try document.loadBuffers(parsed.data, test_asset_path, &failure);
     return parsed;
 }
 

@@ -76,14 +76,18 @@ pub fn parseFile(options: *const t.Options, path: [:0]const u8, failure: *Failur
 
 /// Resolves every buffer: GLB bin chunk, base64 data URIs, and files
 /// relative to `gltf_path` (null forbids file URIs), filling `Buffer.data`.
+/// It uses the hooks the document was parsed with, which `deinit` frees by.
 /// Upstream allocates a data URI's buffer at the size the document claims
 /// before decoding it (cgltf.h:1514, 1325); a claim the URI cannot encode is
 /// refused first, as the `IoError` upstream returns after allocating.
-pub fn loadBuffers(options: *const t.Options, data: *t.Data, gltf_path: ?[:0]const u8, failure: *Failure) Error!void {
+pub fn loadBuffers(data: *t.Data, gltf_path: ?[:0]const u8, failure: *Failure) Error!void {
     for (span.of(t.Buffer, data.buffers, data.buffers_count), 0..) |*buffer, i| {
         if (!claimFits(buffer)) return failure_.refuse(failure, .load_buffers, .claim_past_encoding, .buffer(i), error.IoError);
     }
-    try check(failure, .load_buffers, c.document.cgltf_load_buffers(options, data, if (gltf_path) |p| p.ptr else null));
+    var options = std.mem.zeroes(t.Options);
+    options.memory = data.memory;
+    options.file = data.file;
+    try check(failure, .load_buffers, c.document.cgltf_load_buffers(&options, data, if (gltf_path) |p| p.ptr else null));
 }
 
 /// Whether a buffer's base64 data URI can hold the `byteLength` it claims.
@@ -194,7 +198,7 @@ test parse {
     const parsed = try parse(&options, .init(bytes), &failure);
     defer parsed.deinit();
     const data = parsed.data;
-    try loadBuffers(&options, data, test_asset_path, &failure);
+    try loadBuffers(data, test_asset_path, &failure);
     try validate(data, &failure);
     try std.testing.expectEqual(@as(usize, 0), failure.frames().len);
 
@@ -282,13 +286,13 @@ test "a data URI claiming more than it encodes is refused before the claim is al
         const data = parsed.data;
         const before = counting.total_bytes;
         if (claim.refused) |buffer| {
-            try std.testing.expectError(error.IoError, loadBuffers(&options, data, null, &failure));
+            try std.testing.expectError(error.IoError, loadBuffers(data, null, &failure));
             try std.testing.expectEqual(before, counting.total_bytes);
             try std.testing.expectEqualSlices(failure_.Frame, &.{
                 .{ .call = .load_buffers, .rule = .claim_past_encoding, .object = buffer },
             }, failure.frames());
         } else {
-            try loadBuffers(&options, data, null, &failure);
+            try loadBuffers(data, null, &failure);
             try std.testing.expectEqualStrings("zcgltf", @as([*]const u8, @ptrCast(data.buffers.?[0].data.?))[0..6]); // safe: the buffer was loaded 6 bytes long
         }
     }

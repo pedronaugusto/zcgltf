@@ -171,7 +171,7 @@ test writeFile {
     const parsed = try document.parseFile(&options, test_asset_path, &failure);
     defer parsed.deinit();
     const data = parsed.data;
-    try document.loadBuffers(&options, data, test_asset_path, &failure);
+    try document.loadBuffers(data, test_asset_path, &failure);
 
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();

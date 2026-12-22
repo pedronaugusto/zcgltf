@@ -74,7 +74,7 @@ test memoryOptions {
     const parsed = try document.parseFile(&options, path, &failure);
     defer parsed.deinit();
     const data = parsed.data;
-    try document.loadBuffers(&options, data, path, &failure);
+    try document.loadBuffers(data, path, &failure);
     try document.validate(data, &failure);
     try std.testing.expectEqual(@as(usize, 2), data.accessors_count);
 }

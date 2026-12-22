@@ -54,7 +54,7 @@ fn fromFile(files: *const Files, case: *shakedown.Case) !void {
 /// Everything a caller does with a document it was handed.
 fn exercise(gpa: std.mem.Allocator, options: *const zcgltf.Options, data: *zcgltf.Data, gltf_path: ?[:0]const u8) !void {
     var failure: zcgltf.Failure = .{};
-    zcgltf.loadBuffers(options, data, gltf_path, &failure) catch return refused(&failure, .load_buffers);
+    zcgltf.loadBuffers(data, gltf_path, &failure) catch return refused(&failure, .load_buffers);
     zcgltf.validate(data, &failure) catch return refused(&failure, .validate);
     for (items(zcgltf.Accessor, data.accessors, data.accessors_count)) |*accessor| {
         var element: [16]f32 = undefined;
