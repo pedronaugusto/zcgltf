@@ -35,6 +35,8 @@ pub const Refusal = struct {
         not_found,
         /// The file would not open, size or read.
         unreadable,
+        /// The `Io` was canceled.
+        canceled,
         /// More than the reader's limit.
         over_limit,
         /// More than the file holds, or the file ended early.
@@ -43,8 +45,8 @@ pub const Refusal = struct {
 };
 
 /// A `FileOptions` backed by `reader`. The POINTER is captured as
-/// `user_data`, so it must outlive every use, including the final `free` of
-/// any document parsed with these options. Relative paths resolve against
+/// `user_data`, so it must outlive every use, including the final
+/// `Document.deinit` of any document parsed with these options. Relative paths resolve against
 /// the current working directory, exactly like the fopen default; allocation
 /// still goes through the `MemoryOptions` alongside, so a document parsed
 /// with this reader frees normally.
@@ -76,11 +78,11 @@ fn zigRead(
 
     const file = std.Io.Dir.cwd().openFile(io, std.mem.span(path), .{}) catch |err| return switch (err) {
         error.FileNotFound => refuse(reader, .not_found, 0, .file_not_found),
-        else => refuse(reader, .unreadable, 0, .io_error),
+        else => refuse(reader, whyUnread(err), 0, .io_error),
     };
     defer file.close(io);
 
-    const stat = file.stat(io) catch return refuse(reader, .unreadable, 0, .io_error);
+    const stat = file.stat(io) catch |err| return refuse(reader, whyUnread(err), 0, .io_error);
     const holds = aegis.int.cast(usize, stat.size) catch return refuse(reader, .over_limit, stat.size, .io_error);
     // A caller-provided size is what the document says the file holds
     // (a buffer's `byteLength`); zero means read the whole file, upstream's
@@ -93,21 +95,23 @@ fn zigRead(
     const bytes = @as([*]u8, @ptrCast(buffer))[0..want]; // the block was allocated `want` bytes long
     var got: usize = 0;
     while (got < want) {
-        const n = file.readStreaming(io, &.{bytes[got..]}) catch {
+        // A read of nothing is no end: `error.EndOfStream` is.
+        got += file.readStreaming(io, &.{bytes[got..]}) catch |err| {
             freeThrough(memory, buffer);
-            return refuse(reader, .unreadable, want, .io_error);
+            return switch (err) {
+                error.EndOfStream => refuse(reader, .short, got, .io_error),
+                else => refuse(reader, whyUnread(err), want, .io_error),
+            };
         };
-        if (n == 0) break;
-        got += n;
-    }
-    if (got != want) {
-        freeThrough(memory, buffer);
-        return refuse(reader, .short, got, .io_error);
     }
 
     size.* = want;
     data.* = buffer;
     return .success;
+}
+
+fn whyUnread(err: anyerror) Refusal.Reason {
+    return if (err == error.Canceled) .canceled else .unreadable;
 }
 
 fn refuse(reader: *FileReader, reason: Refusal.Reason, bytes: u64, result: t.Result) t.Result {
@@ -204,5 +208,40 @@ test "the reader refuses a read past the file's end, or over its limit, before a
         // Refused before the claimed size was allocated: loading allocated
         // only the joined path, never the buffer.
         try std.testing.expect(counting.total_bytes - before < 1000);
+    }
+}
+
+test "a read of nothing is read again, and a file that ended early or a canceled read says so" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try bufferDocument(tmp.dir, 4);
+    const path = try std.testing.allocator.printSentinel(".zig-cache/tmp/{s}/doc.gltf", .{tmp.sub_path}, 0);
+    defer std.testing.allocator.free(path);
+    const cases = [_]struct { fault: shakedown.IoFault, refused: ?Refusal.Reason }{
+        .{ .fault = .{ .short = 0 }, .refused = null },
+        .{ .fault = .{ .fail = error.EndOfStream }, .refused = .short },
+        .{ .fault = .{ .fail = error.InputOutput }, .refused = .unreadable },
+        .{ .fault = .cancel, .refused = .canceled },
+    };
+    for (cases) |case| {
+        const plan = [_]shakedown.FaultIo.IoPlan.Entry{.{ .at = .{ .nth = .{ .call = .file_read_streaming, .n = 1 } }, .fault = case.fault }};
+        const fio = try shakedown.FaultIo.init(std.testing.allocator, std.testing.io, .{ .plan = &plan });
+        defer fio.deinit();
+        var options = std.mem.zeroes(t.Options);
+        options.memory = memory_adapter.memoryOptions(&std.testing.allocator);
+        var reader: FileReader = .{ .io = fio.io(), .limit = .init(1024) };
+        options.file = fileOptions(&reader);
+        var failure: document.Failure = .{};
+        const loaded = document.parseFile(&options, path, &failure);
+        try std.testing.expectEqual(@as(usize, 1), fio.fired().len);
+        const frames = reader.refusals.frames();
+        if (case.refused) |reason| {
+            try std.testing.expectError(error.IoError, loaded);
+            try std.testing.expectEqual(@as(usize, 1), frames.len);
+            try std.testing.expectEqual(reason, frames[0].reason);
+        } else {
+            (try loaded).deinit();
+            try std.testing.expectEqual(@as(usize, 0), frames.len);
+        }
     }
 }
