@@ -231,3 +231,17 @@ test "the asset's minVersion comes back from what is written" {
     defer again.deinit();
     try std.testing.expectEqualStrings("2.0", std.mem.span(again.data.asset.min_version orelse return error.Lost));
 }
+
+test "a string the caller set is escaped, and one the parser kept is written as it was" {
+    const document = try parsed("\"nodes\":[{\"name\":\"a \\\"b\\\" \\u00e9 \\\\n\"},{\"name\":\"b\"}]");
+    defer document.deinit();
+    const nodes = document.data.nodes.?;
+    var name = "say \"hi\"\n\\q \\".*;
+    const kept = nodes[1].name;
+    nodes[1].name = &name;
+    defer nodes[1].name = kept;
+    try expectWritten(document.data, &.{
+        "\"name\": \"a \\\"b\\\" \\u00e9 \\\\n\"",
+        "\"name\": \"say \\\"hi\\\"\\u000a\\\\q \\\\\"",
+    });
+}

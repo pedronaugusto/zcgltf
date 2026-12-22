@@ -1,0 +1,114 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Pedro Augusto <16762743+pedronaugusto@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 20:56:50 +0000
+Subject: [PATCH] escape what a JSON string cannot hold
+
+cgltf_write put names, URIs and attribute names between quotes as they
+stand (cgltf_write.h:137, 236), so a name with a quote, a backslash or a
+control character that the caller set or decoded broke the document, or
+added to it. A string cgltf parsed is still in its JSON form, so an escape
+that is whole is kept, and only what is not JSON is escaped.
+---
+ cgltf_write.h | 70 ++++++++++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 67 insertions(+), 3 deletions(-)
+
+diff --git a/cgltf_write.h b/cgltf_write.h
+index df38927..d56a9d9 100644
+--- a/cgltf_write.h
++++ b/cgltf_write.h
+@@ -134,7 +134,8 @@ typedef struct {
+ 
+ #define CGLTF_WRITE_IDXPROP(label, val, start) if (val) { \
+ 		cgltf_write_indent(context); \
+-		CGLTF_SPRINTF("\"%s\": %d", label, (int) (val - start)); \
++		cgltf_write_string(context, label); \
++		CGLTF_SPRINTF(": %d", (int) (val - start)); \
+ 		context->needs_comma = 1; }
+ 
+ #define CGLTF_WRITE_IDXARRPROP(label, dim, vals, start) if (vals) { \
+@@ -228,12 +229,75 @@ static void cgltf_write_line(cgltf_write_context* context, const char* line)
+ 	}
+ }
+ 
++/* The characters of the whole JSON escape that starts at string, or 0. */
++static int cgltf_escape_length(const char* string)
++{
++	if (string[0] != '\\' || string[1] == 0)
++	{
++		return 0;
++	}
++	if (string[1] != 'u')
++	{
++		return strchr("\"\\/bfnrt", string[1]) ? 2 : 0;
++	}
++	for (int i = 2; i < 6; ++i)
++	{
++		if (string[i] == 0 || !strchr("0123456789abcdefABCDEF", string[i]))
++		{
++			return 0;
++		}
++	}
++	return 6;
++}
++
++/* The string between quotes. A string the parser kept is JSON's already, so its escapes stay; what JSON does not take is escaped. */
++static void cgltf_write_string(cgltf_write_context* context, const char* string)
++{
++	const char* run = string;
++
++	CGLTF_SPRINTF("%c", '"');
++	for (;;)
++	{
++		const unsigned char c = (unsigned char)*string;
++		const int escape = cgltf_escape_length(string);
++		if (escape)
++		{
++			string += escape;
++			continue;
++		}
++		if (c >= 0x20 && c != '"' && c != '\\')
++		{
++			++string;
++			continue;
++		}
++		if (string != run)
++		{
++			CGLTF_SPRINTF("%.*s", (int)(string - run), run);
++		}
++		if (c == 0)
++		{
++			break;
++		}
++		if (c < 0x20)
++		{
++			CGLTF_SPRINTF("\\u%04x", c);
++		}
++		else
++		{
++			CGLTF_SPRINTF("\\%c", c);
++		}
++		run = ++string;
++	}
++	CGLTF_SPRINTF("%c", '"');
++}
++
+ static void cgltf_write_strprop(cgltf_write_context* context, const char* label, const char* val)
+ {
+ 	if (val)
+ 	{
+ 		cgltf_write_indent(context);
+-		CGLTF_SPRINTF("\"%s\": \"%s\"", label, val);
++		CGLTF_SPRINTF("\"%s\": ", label);
++		cgltf_write_string(context, val);
+ 		context->needs_comma = 1;
+ 	}
+ }
+@@ -263,7 +327,7 @@ static void cgltf_write_extras(cgltf_write_context* context, const cgltf_extras*
+ static void cgltf_write_stritem(cgltf_write_context* context, const char* item)
+ {
+ 	cgltf_write_indent(context);
+-	CGLTF_SPRINTF("\"%s\"", item);
++	cgltf_write_string(context, item);
+ 	context->needs_comma = 1;
+ }
+ 
