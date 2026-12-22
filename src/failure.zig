@@ -47,6 +47,12 @@ pub const Rule = enum {
     /// §3.6.2.4: a vertex attribute's elements are not 4 bytes apart or a
     /// multiple of it; `object` is its accessor.
     attribute_stride_misaligned,
+    /// §5.3.1: a sparse accessor's indices do not start on a multiple of their
+    /// component size in their view and in its buffer; `object` is the
+    /// accessor.
+    sparse_indices_misaligned,
+    /// §5.4: the same for its values and the accessor's component size.
+    sparse_values_misaligned,
     /// The document holds a float that is infinite or not a number, which
     /// JSON cannot write.
     number_not_finite,

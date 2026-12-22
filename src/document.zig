@@ -142,8 +142,9 @@ pub fn validate(data: *t.Data, failure: *Failure) Error!void {
 
 /// Refuses, as `InvalidGltf`, an accessor whose offset into its view or
 /// buffer, or whose view's stride, is not a multiple of its component size,
-/// and a misaligned vertex attribute: glTF 2.0.1 §3.6.2.4 forbids both and
-/// cgltf_validate checks neither.
+/// a sparse part that does not start on such a multiple, and a misaligned
+/// vertex attribute: glTF 2.0.1 §3.6.2.4, §5.3.1 and §5.4 forbid them and
+/// cgltf_validate checks none.
 fn checkAlignment(data: *const t.Data, failure: *Failure) Error!void {
     for (span.of(t.Accessor, data.accessors, data.accessors_count), 0..) |*accessor, i| {
         const size = c.access.cgltf_component_size(accessor.component_type);
@@ -151,9 +152,15 @@ fn checkAlignment(data: *const t.Data, failure: *Failure) Error!void {
         if (size == 0) continue;
         const rule: failure_.Rule = misaligned: {
             if (accessor.offset % size != 0) break :misaligned .accessor_offset_misaligned;
-            const view = accessor.buffer_view orelse continue;
-            if (view.offset % size != 0) break :misaligned .view_offset_misaligned;
-            if (view.stride % size != 0) break :misaligned .view_stride_misaligned;
+            if (accessor.buffer_view) |view| {
+                if (view.offset % size != 0) break :misaligned .view_offset_misaligned;
+                if (view.stride % size != 0) break :misaligned .view_stride_misaligned;
+            }
+            if (accessor.is_sparse == 0) continue;
+            const sparse = &accessor.sparse;
+            const index_size = c.access.cgltf_component_size(sparse.indices_component_type);
+            if (!startsOn(index_size, sparse.indices_buffer_view, sparse.indices_byte_offset)) break :misaligned .sparse_indices_misaligned;
+            if (!startsOn(size, sparse.values_buffer_view, sparse.values_byte_offset)) break :misaligned .sparse_values_misaligned;
             continue;
         };
         return failure_.refuse(failure, .validate, rule, .accessor(i), error.InvalidGltf);
@@ -164,6 +171,13 @@ fn checkAlignment(data: *const t.Data, failure: *Failure) Error!void {
             for (span.of(t.MorphTarget, primitive.targets, primitive.targets_count)) |*target| try checkVertexAttributes(data, target.attributes, target.attributes_count, failure);
         }
     }
+}
+
+/// Whether `offset` into the view, and the view's into its buffer, are
+/// multiples of `size`.
+fn startsOn(size: usize, view: ?*const t.BufferView, offset: usize) bool {
+    if (size == 0) return true;
+    return offset % size == 0 and (view orelse return true).offset % size == 0;
 }
 
 /// Refuses a vertex attribute whose elements do not each start on a 4-byte
@@ -310,6 +324,9 @@ test "an accessor misaligned for its component type is refused before cgltf read
         .{ .json = "{\"asset\":{\"version\":\"2.0\"},\"accessors\":[" ++ short ++ ",{\"bufferView\":0,\"byteOffset\":1,\"componentType\":5123,\"count\":1,\"type\":\"SCALAR\"}]," ++ tail, .refused = .{ .call = .validate, .rule = .accessor_offset_misaligned, .object = .accessor(1) } },
         .{ .json = "{\"asset\":{\"version\":\"2.0\"},\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":1,\"type\":\"SCALAR\"}],\"bufferViews\":[{\"buffer\":0,\"byteOffset\":2,\"byteLength\":4}],\"buffers\":[{\"byteLength\":8}]}", .refused = .{ .call = .validate, .rule = .view_offset_misaligned, .object = .accessor(0) } },
         .{ .json = "{\"asset\":{\"version\":\"2.0\"},\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":1,\"type\":\"SCALAR\"}],\"bufferViews\":[{\"buffer\":0,\"byteLength\":8,\"byteStride\":6}],\"buffers\":[{\"byteLength\":8}]}", .refused = .{ .call = .validate, .rule = .view_stride_misaligned, .object = .accessor(0) } },
+        // §5.3.1 and §5.4: sparse u16 indices at byte 1, and float values in a view at byte 2.
+        .{ .json = "{\"asset\":{\"version\":\"2.0\"},\"accessors\":[{\"componentType\":5126,\"count\":1,\"type\":\"SCALAR\",\"sparse\":{\"count\":1,\"indices\":{\"bufferView\":0,\"byteOffset\":1,\"componentType\":5123},\"values\":{\"bufferView\":0}}}]," ++ tail, .refused = .{ .call = .validate, .rule = .sparse_indices_misaligned, .object = .accessor(0) } },
+        .{ .json = "{\"asset\":{\"version\":\"2.0\"},\"accessors\":[{\"componentType\":5126,\"count\":1,\"type\":\"SCALAR\",\"sparse\":{\"count\":1,\"indices\":{\"bufferView\":0,\"componentType\":5123},\"values\":{\"bufferView\":0}}}],\"bufferViews\":[{\"buffer\":0,\"byteOffset\":2,\"byteLength\":6}],\"buffers\":[{\"byteLength\":8}]}", .refused = .{ .call = .validate, .rule = .sparse_values_misaligned, .object = .accessor(0) } },
     };
     for (documents) |document| {
         var failure: Failure = .{};
