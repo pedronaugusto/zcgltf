@@ -156,6 +156,9 @@ pub const fileOptions = file_area.fileOptions;
 pub const writeFile = writer_area.writeFile;
 pub const writeAlloc = writer_area.writeAlloc;
 pub const WriteError = writer_area.WriteError;
+/// airlock's: what `writeFile` is asked to make durable, and what it reached.
+pub const Level = writer_area.Level;
+pub const Reached = writer_area.Reached;
 
 /// The package version, from `build.zig.zon` — the version's one home —
 /// carried through the `zcgltf_options` module by `build.zig`.

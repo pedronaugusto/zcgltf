@@ -7,11 +7,15 @@
 
 const std = @import("std");
 const aegis = @import("aegis");
+const airlock = @import("airlock");
 const c = @import("c.zig");
 const span = @import("span.zig");
 const t = c.types;
 const document = @import("document.zig");
 const failure_ = @import("failure.zig");
+
+pub const Level = airlock.Level;
+pub const Reached = airlock.Reached;
 
 /// What `writeFile` refuses with.
 pub const WriteError = document.Error || error{TooLargeForGlb};
@@ -19,8 +23,9 @@ pub const WriteError = document.Error || error{TooLargeForGlb};
 /// Writes the document to `sub_path` in `dir`: its JSON, or with
 /// `options.type = .glb` a GLB (glTF 2.0 §4.4) holding the JSON and
 /// `data.bin` as the bin chunk. The JSON is `writeAlloc`'s, serialized on
-/// `allocator`; the file is written beside its destination and renamed over
-/// it once synced, so a refused write leaves it old, or new and whole.
+/// `allocator`. airlock writes the file beside its destination, syncs it at
+/// `level` and renames it over, so a refused write leaves the destination
+/// old, or new and whole; what the filesystem reached is returned.
 pub fn writeFile(
     allocator: std.mem.Allocator,
     io: std.Io,
@@ -28,31 +33,33 @@ pub fn writeFile(
     sub_path: []const u8,
     options: *const t.Options,
     data: *const t.Data,
+    level: Level,
     failure: *document.Failure,
-) WriteError!void {
+) WriteError!Reached {
     const json = try writeAlloc(allocator, options, data, failure);
     defer allocator.free(json);
     const bin = binChunk(data);
     const layout: ?GlbLayout = if (options.type == .glb) try glbLayout(json.len, bin.len, failure) else null;
 
-    var atomic = dir.createFileAtomic(io, sub_path, .{ .replace = true }) catch |e| return switch (e) {
+    var pending = airlock.create(io, dir, sub_path, .{}) catch |e| return switch (e) {
         error.FileNotFound => failure_.refuse(failure, .write_file, .file_not_found, .none, error.FileNotFound),
-        else => ioError(failure),
+        else => ioError(failure, .io_error),
     };
-    // Deletes the file beside the destination unless `replace` renamed it.
-    defer atomic.deinit(io);
+    // Removes the file beside the destination unless `commit` renamed it.
+    defer pending.discard(io);
     var buffer: [4096]u8 = undefined;
-    var file_writer = atomic.file.writer(io, &buffer);
-    const w = &file_writer.interface;
+    const w = pending.writer(io, &buffer);
     const wrote = if (layout) |l| writeGlb(w, l, json, bin) else w.writeAll(json);
-    wrote catch return ioError(failure);
-    w.flush() catch return ioError(failure);
-    atomic.file.sync(io) catch return ioError(failure);
-    atomic.replace(io) catch return ioError(failure);
+    wrote catch return ioError(failure, .io_error);
+    const committed = pending.commit(io, .{ .level = level }) catch |e| return switch (e) {
+        error.PublishedNotDurable => ioError(failure, .published_not_durable),
+        else => ioError(failure, .io_error),
+    };
+    return committed.reached;
 }
 
-fn ioError(failure: *document.Failure) document.Error {
-    return failure_.refuse(failure, .write_file, .io_error, .none, error.IoError);
+fn ioError(failure: *document.Failure, rule: failure_.Rule) document.Error {
+    return failure_.refuse(failure, .write_file, rule, .none, error.IoError);
 }
 
 /// The bytes upstream writes as the bin chunk: `data.bin`, or none.
@@ -170,7 +177,8 @@ test writeFile {
     defer tmp.cleanup();
     var glb_options = std.mem.zeroes(t.Options);
     glb_options.type = .glb;
-    try writeFile(std.testing.allocator, std.testing.io, tmp.dir, "triangle.glb", &glb_options, data, &failure);
+    const reached = try writeFile(std.testing.allocator, std.testing.io, tmp.dir, "triangle.glb", &glb_options, data, .none, &failure);
+    try std.testing.expectEqual(Reached.none, reached);
 
     // Round trip through the binary container, read back from memory.
     var bytes: [1 << 12]u8 = undefined;

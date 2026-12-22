@@ -147,9 +147,11 @@ has the same reads.
   defects its doc comment in `src/c/write.zig` names. `writeFile` replaces
   it: the JSON serialized on the caller's allocator, the GLB assembled in
   Zig (glTF 2.0 §4.4), a size past its u32 refused with a rule naming it,
-  and the file written through `std.Io` beside its destination, synced and
-  renamed over it, so a refused write leaves the destination old, or new
-  and whole, never torn.
+  and the file published by airlock at the caller's `Level`: written beside
+  its destination, synced, renamed over it and its directory synced. It
+  returns airlock's `Reached`, what the filesystem did, which can be less
+  than was asked. A refused write leaves the destination old, or new and
+  whole, never torn; `published_not_durable` is the refusal after the rename.
   The extern stays in `zcgltf.c`, excused in `ci/coverage.zig`. The writer
   has no handling for `EXT_meshopt_compression`, so a document parsed from
   a compressed asset writes back without the extension.
@@ -317,6 +319,9 @@ against the C under Zig's undefined-behaviour sanitizer and without it:
   `FileReader`, refusing each allocation once and failing, shortening or
   canceling each `std.Io` call once, for the triangle and the document
   holding every kind of object;
+- the same sweep over `writeFile` (`src/testing/write.zig`), through
+  airlock's test seam, so its raw syncs and renames fail too: every refusal
+  has a frame, the destination is old or whole, and nothing is left beside it;
 - the fuzz properties, 256 cases each;
 - the C smoke test, which includes `<cgltf.h>` through the artifact's
   installed headers with no Zig in the picture, the examples, built and

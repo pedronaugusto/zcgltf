@@ -24,12 +24,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   with `deinit`: `bytes` is the slice it returned before, released through
   the hooks it was allocated with, kept in the value, where the caller had
   to pass the same options to `freeThrough`.
-- `writeFile(allocator, io, dir, sub_path, options, data, failure)` writes
-  through `std.Io` to `sub_path` in `dir`, where it took a `[:0]const u8`
-  path. It no longer calls `cgltf_write_file`: the JSON is serialized on the
-  caller's allocator and the GLB assembled in Zig, written beside the
-  destination and renamed over it once synced. A GLB whose sizes do not fit
-  their u32 is refused as `error.TooLargeForGlb`, naming the size.
+- `writeFile(allocator, io, dir, sub_path, options, data, level, failure)`
+  writes to `sub_path` in `dir`, where it took a `[:0]const u8` path, and
+  publishes through [airlock](https://github.com/pedronaugusto/airlock) at
+  the durability `level` given, returning what was `Reached`. It no longer
+  calls `cgltf_write_file`: the JSON is serialized on the caller's allocator
+  and the GLB assembled in Zig, written beside the destination, synced and
+  renamed over it. A GLB whose sizes do not fit their u32 is refused as
+  `error.TooLargeForGlb`, naming the size.
 - `writeAlloc` returns `[:0]u8`: one block of exactly the size cgltf asks
   for, its terminator the sentinel, freed with `allocator.free`. It no
   longer shrinks the block, a second allocation step that could be refused.
@@ -41,6 +43,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 ### Added
 
 - `Failure`, `Frame`, `Object`, `Call` and `Rule`.
+- `Level` and `Reached`, airlock's, as `writeFile` takes and returns them.
 - `WriteError`, what `writeFile` refuses with.
 - `Document` and `Decoded`.
 
@@ -51,7 +54,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   [retrofit](https://github.com/pedronaugusto/retrofit) applies in the build,
   exactly or not at all. The vendored copy in `libs/` is gone, and the test
   that compared it with upstream.
-- Pins aegis 0.5.1 and retrofit 0.1.1.
+- Pins aegis 0.5.1, airlock 0.8.2 and retrofit 0.1.1.
 - Development on preflight 0.23.2, under its family policy, and shakedown
   0.8.1. The hardened tier fuzzes the sanitized test binary alone, the new
   `test-ubsan` step: Zig keeps a fuzz test's corpus by its name, so fuzzing

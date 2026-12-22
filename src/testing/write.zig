@@ -3,6 +3,7 @@
 //! single fault refused with a frame, the destination old or whole.
 const std = @import("std");
 const shakedown = @import("shakedown");
+const airlock_testing = @import("airlock.testing");
 const zcgltf = @import("../zcgltf.zig");
 const documents = @import("documents.zig");
 
@@ -23,7 +24,7 @@ test "writeFile writes the bytes upstream's writer wrote, as JSON and as GLB" {
             const old_path = try std.testing.allocator.printSentinel(".zig-cache/tmp/{s}/old", .{tmp.sub_path}, 0);
             defer std.testing.allocator.free(old_path);
             try std.testing.expectEqual(zcgltf.Result.success, zcgltf.c.write.cgltf_write_file(&options, old_path, parsed.data));
-            try zcgltf.writeFile(std.testing.allocator, std.testing.io, tmp.dir, "new", &options, parsed.data, &failure);
+            _ = try zcgltf.writeFile(std.testing.allocator, std.testing.io, tmp.dir, "new", &options, parsed.data, .none, &failure);
             const old = try tmp.dir.readFileAlloc(std.testing.io, "old", std.testing.allocator, .limited(1 << 16));
             defer std.testing.allocator.free(old);
             const new = try tmp.dir.readFileAlloc(std.testing.io, "new", std.testing.allocator, .limited(1 << 16));
@@ -35,20 +36,20 @@ test "writeFile writes the bytes upstream's writer wrote, as JSON and as GLB" {
 }
 
 /// The triangle as a GLB, written through `io` to `out.glb` in `dir`.
-fn writeTriangle(io: std.Io, dir: std.Io.Dir, failure: *zcgltf.Failure) !void {
+fn writeTriangle(io: std.Io, dir: std.Io.Dir, failure: *zcgltf.Failure) !zcgltf.Reached {
     var options = std.mem.zeroes(zcgltf.Options);
     const parsed = try zcgltf.parse(&options, .init(documents.triangle_glb), failure);
     defer parsed.deinit();
     options.type = .glb;
-    try zcgltf.writeFile(std.testing.allocator, io, dir, "out.glb", &options, parsed.data, failure);
+    return zcgltf.writeFile(std.testing.allocator, io, dir, "out.glb", &options, parsed.data, .data, failure);
 }
 
 test "a write the disk cuts short and then refuses is refused, and the destination is left as it was" {
     var tmp = std.testing.tmpDir(.{ .iterate = true });
     defer tmp.cleanup();
     const plan = [_]shakedown.FaultIo.IoPlan.Entry{
-        .{ .at = .{ .nth = .{ .call = .fileWritePositional, .n = 1 } }, .fault = .{ .short = 7 } },
-        .{ .at = .{ .nth = .{ .call = .fileWritePositional, .n = 2 } }, .fault = .{ .fail = error.NoSpaceLeft } },
+        .{ .at = .{ .nth = .{ .call = .file_write_streaming, .n = 1 } }, .fault = .{ .short = 7 } },
+        .{ .at = .{ .nth = .{ .call = .file_write_streaming, .n = 2 } }, .fault = .{ .fail = error.NoSpaceLeft } },
     };
     const fio = try shakedown.FaultIo.init(std.testing.allocator, std.testing.io, .{ .plan = &plan });
     defer fio.deinit();
@@ -65,12 +66,12 @@ test "a write the disk cuts short and the next write completes is written whole"
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     const plan = [_]shakedown.FaultIo.IoPlan.Entry{
-        .{ .at = .{ .nth = .{ .call = .fileWritePositional, .n = 1 } }, .fault = .{ .short = 7 } },
+        .{ .at = .{ .nth = .{ .call = .file_write_streaming, .n = 1 } }, .fault = .{ .short = 7 } },
     };
     const fio = try shakedown.FaultIo.init(std.testing.allocator, std.testing.io, .{ .plan = &plan });
     defer fio.deinit();
     var failure: zcgltf.Failure = .{};
-    try writeTriangle(fio.io(), tmp.dir, &failure);
+    _ = try writeTriangle(fio.io(), tmp.dir, &failure);
     try std.testing.expectEqual(@as(usize, 1), fio.fired().len);
     var whole: [1 << 12]u8 = undefined;
     const written = try tmp.dir.readFile(std.testing.io, "out.glb", &whole);
@@ -89,6 +90,11 @@ const Write = struct {
     counting: shakedown.alloc.Counting = undefined,
     gpa: std.mem.Allocator = undefined,
     failure: zcgltf.Failure = .{},
+    /// The run's `Io`, whose faults reach airlock's raw syncs and renames.
+    seam: *airlock_testing.Seam = undefined,
+    reached: zcgltf.Reached = .none,
+    /// Runs refused after the rename.
+    published_not_durable: usize = 0,
 
     const old = "the destination as it was";
 
@@ -96,13 +102,17 @@ const Write = struct {
         w.counting = .init(std.testing.allocator);
         w.gpa = try fio.allocator(w.counting.allocator());
         w.failure = .{};
+        w.reached = .none;
+        w.seam = try .over(std.testing.allocator, fio, .{});
+        errdefer w.seam.destroy();
         try w.dir.writeFile(std.testing.io, .{ .sub_path = "out.glb", .data = old });
     }
 
     pub fn run(w: *Write, io: std.Io) !void {
+        _ = io;
         var options = std.mem.zeroes(zcgltf.Options);
         options.type = .glb;
-        try zcgltf.writeFile(w.gpa, io, w.dir, "out.glb", &options, w.data, &w.failure);
+        w.reached = try zcgltf.writeFile(w.gpa, w.seam.io(), w.dir, "out.glb", &options, w.data, .data, &w.failure);
     }
 
     pub fn check(w: *Write, io: std.Io, result: anyerror!void, injected: ?shakedown.Injected) !void {
@@ -111,13 +121,16 @@ const Write = struct {
         const written = try w.dir.readFile(std.testing.io, "out.glb", &buffer);
         if (result) |_| {
             if (!std.mem.eql(u8, written, w.expected)) return error.Miswritten;
+            if (injected == null and !w.reached.atLeast(.data)) return error.LevelNotReached;
         } else |err| {
             if (injected == null) return err;
             if (!isWriteError(err)) return err;
             if (w.failure.frames().len == 0) return error.Unframed;
-            // The old file, or the new one whole when the rename was done
-            // and then reported as failed.
-            if (!std.mem.eql(u8, written, old) and !std.mem.eql(u8, written, w.expected)) return error.Torn;
+            // The new file whole when the rename was done and the directory
+            // sync after it failed, else the old one.
+            const published = w.failure.frames()[0].rule == .published_not_durable;
+            if (!std.mem.eql(u8, written, if (published) w.expected else old)) return error.Torn;
+            if (published) w.published_not_durable += 1;
         }
         var it = w.dir.iterate();
         while (try it.next(std.testing.io)) |entry|
@@ -126,7 +139,7 @@ const Write = struct {
     }
 
     pub fn tearDown(w: *Write) void {
-        _ = w;
+        w.seam.destroy();
     }
 };
 
@@ -144,7 +157,7 @@ test "writing a GLB survives every single fault: refused with a frame, the desti
     options.type = .glb;
     var reference = std.testing.tmpDir(.{});
     defer reference.cleanup();
-    try zcgltf.writeFile(std.testing.allocator, std.testing.io, reference.dir, "out.glb", &options, parsed.data, &failure);
+    _ = try zcgltf.writeFile(std.testing.allocator, std.testing.io, reference.dir, "out.glb", &options, parsed.data, .none, &failure);
     var expected: [1 << 12]u8 = undefined;
     const bytes = try reference.dir.readFile(std.testing.io, "out.glb", &expected);
 
@@ -159,6 +172,7 @@ test "writing a GLB survives every single fault: refused with a frame, the desti
     };
     // The allocation, the create, writes, sync, close and rename.
     try std.testing.expect(report.steps >= 5);
+    try std.testing.expect(write.published_not_durable > 0);
 }
 
 /// One `writeAlloc` of the triangle, for `everyFault`.

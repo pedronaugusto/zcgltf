@@ -54,6 +54,9 @@ pub const Rule = enum {
     glb_bin_chunk_past_u32,
     /// §4.4: the whole GLB is longer than the u32 its header gives it.
     glb_length_past_u32,
+    /// The new file is in place and whole, but syncing its directory failed,
+    /// so the name may not survive a power cut.
+    published_not_durable,
 };
 
 /// The object a rule names: its kind and its index in the document's array

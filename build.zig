@@ -1,4 +1,5 @@
 const std = @import("std");
+const airlock_build = @import("airlock");
 const retrofit = @import("retrofit");
 
 /// What a project that depends on zcgltf builds: the static `zcgltf` library,
@@ -55,6 +56,7 @@ fn moduleImports(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.
     return b.allocator.dupe(std.Build.Module.Import, &.{
         .{ .name = "zcgltf_options", .module = options.createModule() },
         .{ .name = "aegis", .module = b.dependency("aegis", .{ .target = target, .optimize = optimize }).module("aegis") },
+        .{ .name = "airlock", .module = b.dependency("airlock", .{ .target = target, .optimize = optimize }).module("airlock") },
     }) catch @panic("OOM");
 }
 
@@ -97,6 +99,8 @@ pub fn dev(b: *std.Build, tools: type) void {
         });
         const shakedown = b.dependency("shakedown", .{ .target = target, .optimize = optimize }).module("shakedown");
         tests.root_module.addImport("shakedown", shakedown);
+        // airlock's raw calls pass the tests' `Io` by; its seam hands them over.
+        tests.root_module.addImport("airlock.testing", airlock_build.testing(p.dependency("airlock", .{ .target = target, .optimize = optimize }), shakedown));
         tests.root_module.linkLibrary(lib);
         // The sanitized C calls into the sanitizer's runtime, which Zig
         // bundles by itself only into a Debug compilation.

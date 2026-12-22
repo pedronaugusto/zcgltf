@@ -3,7 +3,7 @@
   "policy": "family",
   "sources": ["src"],
   "test_roots": ["src/tests.zig"],
-  "test_dependencies": ["shakedown", "cgltf_h"],
+  "test_dependencies": ["shakedown", "airlock.testing", "cgltf_h"],
   "binary": ["patches/**"],
   "shipped": {
     "patches": "the patches over cgltf, which build() applies to the upstream it compiles"

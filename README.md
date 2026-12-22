@@ -61,10 +61,10 @@ the artifact installs:
 exe.root_module.linkLibrary(zcgltf_dep.artifact("zcgltf"));  // then #include <cgltf.h>
 ```
 
-zcgltf is built on [aegis](https://github.com/pedronaugusto/aegis), and its
-build applies the patches with
-[retrofit](https://github.com/pedronaugusto/retrofit). Zig fetches cgltf
-itself, pinned by hash.
+zcgltf is built on [aegis](https://github.com/pedronaugusto/aegis) and
+[airlock](https://github.com/pedronaugusto/airlock), and its build applies the
+patches with [retrofit](https://github.com/pedronaugusto/retrofit). Zig
+fetches cgltf itself, pinned by hash.
 
 ## Features
 
@@ -86,6 +86,9 @@ itself, pinned by hash.
   through `std.Io` with a byte limit and the reason for each refusal
   (`fileOptions`), and serialization into a Zig allocator (`writeAlloc`).
   Every hook is per document; nothing is process-wide.
+- `writeFile` replaces a file atomically at the durability `Level` you ask
+  for and returns what the filesystem `Reached`: the destination is the old
+  file, or the new one whole.
 - cgltf is upstream's v1.15, pinned by hash, with two patches the build
   applies exactly or fails: [the first](patches/cgltf/0001-set-an-attribute-list-s-count-only-once-its-array-ex.patch)
   fixes a crash in `cgltf_parse_json_attribute_list` (`cgltf.h:2928`) when
