@@ -89,6 +89,9 @@ pub const Rule = enum {
     /// The document holds a float that is infinite or not a number, which
     /// JSON cannot write.
     number_not_finite,
+    /// The document's JSON gives an extension to an object cgltf keeps none
+    /// for, so what would be written names an extension it lost.
+    extension_dropped,
     /// The `Io` was canceled.
     canceled,
     /// glTF 2.0 §4.4: the JSON chunk, padded to 4 bytes, is longer than the

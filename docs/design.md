@@ -93,7 +93,7 @@ stops at `cgltf.h:2236`, and the fuzz properties, whose cases start at an odd
 address, stop on a misaligned load too. Patched, all of them pass. Master `85cd62382d`
 has the same reads.
 
-**`0003` to `0015`**, from the review of 2026-12-22, which read upstream
+**`0003` to `0022`**, from the review of 2026-12-22, which read upstream
 with a hostile document in mind:
 
 | patch | upstream |
@@ -111,6 +111,13 @@ with a hostile document in mind:
 | `0013` | the writer put strings between quotes unescaped |
 | `0014` | the writer replaced a document's extension names with the ones it knows |
 | `0015` | the writer printed `inf` and `nan`, and a comma for a point in some locales |
+| `0016` | the writer put no comma after `KHR_materials_unlit` |
+| `0017` | the writer left out every extension the parser keeps as JSON |
+| `0018` | the writer left out `EXT_meshopt_compression` |
+| `0019` | the extras lost their quotes when they are a string, so they were no JSON |
+| `0020` | `cgltf_copy_extras_json` wrote up to two bytes past a destination a little short |
+| `0021` | a mesh's extras had no `data`, which says there are none |
+| `0022` | the writer put a channel's extras where the parser does not read them |
 
 ### Moving the pin
 
@@ -203,12 +210,22 @@ with a hostile document in mind:
   them in and escapes only what JSON does not take, so a name set or decoded
   by the caller goes in as it is; one decoded name reads as an escape, the
   one with a backslash before one of JSON's escape letters. It refuses a
-  float that is infinite or not a number. The names in `extensionsUsed` and
-  `extensionsRequired` are written as the document has them, though the
-  writer writes no extension it does not know: a reader that lacks a required
-  one refuses the file and does not read it wrong. The writer
-  has no handling for `EXT_meshopt_compression`, so a document parsed from
-  a compressed asset writes back without the extension.
+  float that is infinite or not a number.
+- **An extension is written back or the document is refused.** The names in
+  `extensionsUsed` and `extensionsRequired` are written as the document has
+  them, so a payload left out would make a file that says it has what it has
+  not. An extension the parser does not read is kept as its JSON
+  (`Extension.data`) and written from it, on every object whose type has
+  `extensions`. On anything else the parser drops it without a word: a
+  texture info, `pbrMetallicRoughness`, a camera's projection, a sparse
+  part, a light, an animation's channel (whose `extensions` are its
+  target's), an object inside another extension. `writeAlloc` and
+  `writeFile` read the document's JSON for one and refuse with
+  `extension_dropped`; `droppedExtension` names it, and a caller who writes
+  without it sets `data.json` to null. Kept JSON is written as it was, so a
+  caller who moves the objects an index in it names mends it. Extras the
+  parser drops in the same places are not refused: no name in the document
+  promises them.
 - **Deprecated upstream:** `cgltf_copy_extras_json` (`cgltf.h:886`), bound
   but not wrapped, since `Extras.data` carries the same span; `Extras`'s
   `start_offset` and `end_offset` (`cgltf.h:263`, `264`), mirrored because a

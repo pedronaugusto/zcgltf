@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Pedro Augusto <16762743+pedronaugusto@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 22:55:30 +0000
+Subject: [PATCH] keep the JSON of a mesh's extras
+
+A mesh's extras are read for targetNames, and the parser kept only where they
+are in the text (cgltf.h:3433). cgltf_extras.data was null for them, which
+says there are none, and cgltf_write lost them once the text was gone.
+---
+ cgltf.h | 7 +++++--
+ 1 file changed, 5 insertions(+), 2 deletions(-)
+
+diff --git a/cgltf.h b/cgltf.h
+index 638aa36..344f500 100644
+--- a/cgltf.h
++++ b/cgltf.h
+@@ -3537,8 +3537,11 @@ static int cgltf_parse_json_mesh(cgltf_options* options, jsmntok_t const* tokens
+ 		{
+ 			++i;
+ 
+-			out_mesh->extras.start_offset = tokens[i].start;
+-			out_mesh->extras.end_offset = tokens[i].end;
++			int extras_end = cgltf_parse_json_extras(options, tokens, i, json_chunk, &out_mesh->extras);
++			if (extras_end < 0)
++			{
++				return extras_end;
++			}
+ 
+ 			if (tokens[i].type == JSMN_OBJECT)
+ 			{

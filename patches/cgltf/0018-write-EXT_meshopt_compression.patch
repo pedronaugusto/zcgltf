@@ -1,0 +1,95 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Pedro Augusto <16762743+pedronaugusto@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 22:40:06 +0000
+Subject: [PATCH] write EXT_meshopt_compression
+
+The parser reads EXT_meshopt_compression into the view and cgltf_write left
+it out, so a file that names it as required came out with views whose bytes
+no reader could decode.
+---
+ cgltf_write.h | 51 ++++++++++++++++++++++++++++++++++++++++++++++++++-
+ 1 file changed, 50 insertions(+), 1 deletion(-)
+
+diff --git a/cgltf_write.h b/cgltf_write.h
+index de2088f..205089d 100644
+--- a/cgltf_write.h
++++ b/cgltf_write.h
+@@ -89,6 +89,7 @@ cgltf_size cgltf_write(const cgltf_options* options, char* buffer, cgltf_size si
+ #define CGLTF_EXTENSION_FLAG_MATERIALS_DISPERSION (1 << 17)
+ #define CGLTF_EXTENSION_FLAG_TEXTURE_WEBP          (1 << 18)
+ #define CGLTF_EXTENSION_FLAG_MATERIALS_DIFFUSE_TRANSMISSION (1 << 19)
++#define CGLTF_EXTENSION_FLAG_MESHOPT_COMPRESSION (1 << 20)
+ 
+ typedef struct {
+ 	char* buffer;
+@@ -674,6 +675,42 @@ static void cgltf_write_mesh(cgltf_write_context* context, const cgltf_mesh* mes
+ 	cgltf_write_line(context, "}");
+ }
+ 
++static const char* cgltf_str_from_meshopt_mode(cgltf_meshopt_compression_mode mode)
++{
++	switch (mode)
++	{
++		case cgltf_meshopt_compression_mode_attributes: return "ATTRIBUTES";
++		case cgltf_meshopt_compression_mode_triangles: return "TRIANGLES";
++		case cgltf_meshopt_compression_mode_indices: return "INDICES";
++		default: return NULL;
++	}
++}
++
++static const char* cgltf_str_from_meshopt_filter(cgltf_meshopt_compression_filter filter)
++{
++	switch (filter)
++	{
++		case cgltf_meshopt_compression_filter_octahedral: return "OCTAHEDRAL";
++		case cgltf_meshopt_compression_filter_quaternion: return "QUATERNION";
++		case cgltf_meshopt_compression_filter_exponential: return "EXPONENTIAL";
++		default: return NULL;
++	}
++}
++
++static void cgltf_write_meshopt_compression(cgltf_write_context* context, const cgltf_meshopt_compression* compression)
++{
++	context->extension_flags |= CGLTF_EXTENSION_FLAG_MESHOPT_COMPRESSION;
++	cgltf_write_line(context, "\"EXT_meshopt_compression\": {");
++	CGLTF_WRITE_IDXPROP("buffer", compression->buffer, context->data->buffers);
++	cgltf_write_sizeprop(context, "byteOffset", compression->offset, 0);
++	cgltf_write_sizeprop(context, "byteLength", compression->size, (cgltf_size)-1);
++	cgltf_write_sizeprop(context, "byteStride", compression->stride, (cgltf_size)-1);
++	cgltf_write_sizeprop(context, "count", compression->count, (cgltf_size)-1);
++	cgltf_write_strprop(context, "mode", cgltf_str_from_meshopt_mode(compression->mode));
++	cgltf_write_strprop(context, "filter", cgltf_str_from_meshopt_filter(compression->filter));
++	cgltf_write_line(context, "}");
++}
++
+ static void cgltf_write_buffer_view(cgltf_write_context* context, const cgltf_buffer_view* view)
+ {
+ 	cgltf_write_line(context, "{");
+@@ -684,7 +721,16 @@ static void cgltf_write_buffer_view(cgltf_write_context* context, const cgltf_bu
+ 	cgltf_write_sizeprop(context, "byteStride", view->stride, 0);
+ 	// NOTE: We skip writing "target" because the spec says its usage can be inferred.
+ 	cgltf_write_extras(context, &view->extras);
+-	cgltf_write_kept_extensions_object(context, view->extensions, view->extensions_count);
++	if (view->has_meshopt_compression || view->extensions_count > 0)
++	{
++		cgltf_write_line(context, "\"extensions\": {");
++		if (view->has_meshopt_compression)
++		{
++			cgltf_write_meshopt_compression(context, &view->meshopt_compression);
++		}
++		cgltf_write_kept_extensions(context, view->extensions, view->extensions_count);
++		cgltf_write_line(context, "}");
++	}
+ 	cgltf_write_line(context, "}");
+ }
+ 
+@@ -1473,6 +1519,9 @@ static void cgltf_write_extensions(cgltf_write_context* context, uint32_t extens
+ 	if (extension_flags & CGLTF_EXTENSION_FLAG_MATERIALS_DISPERSION) {
+ 		cgltf_write_flagged_extension(context, written, written_count, "KHR_materials_dispersion");
+ 	}
++	if (extension_flags & CGLTF_EXTENSION_FLAG_MESHOPT_COMPRESSION) {
++		cgltf_write_flagged_extension(context, written, written_count, "EXT_meshopt_compression");
++	}
+ }
+ 
+ cgltf_size cgltf_write(const cgltf_options* options, char* buffer, cgltf_size size, const cgltf_data* data)

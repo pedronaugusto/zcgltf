@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Pedro Augusto <16762743+pedronaugusto@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 22:42:36 +0000
+Subject: [PATCH] keep the quotes of extras that are a string
+
+glTF lets extras be any JSON value. For a string the parser copied what is
+between the quotes (cgltf.h:2968), so cgltf_extras.data, which is JSON for
+every other value, was not, and cgltf_write wrote "extras": followed by the
+bare text.
+---
+ cgltf.h | 11 +++++++----
+ 1 file changed, 7 insertions(+), 4 deletions(-)
+
+diff --git a/cgltf.h b/cgltf.h
+index ee67d62..3c6df4a 100644
+--- a/cgltf.h
++++ b/cgltf.h
+@@ -3055,12 +3055,15 @@ static int cgltf_parse_json_extras(cgltf_options* options, jsmntok_t const* toke
+ 		return CGLTF_ERROR_JSON;
+ 	}
+ 
++	/* a string token leaves out the quotes, without which the text is not JSON */
++	size_t quote = tokens[i].type == JSMN_STRING ? 1 : 0;
++	size_t start = tokens[i].start - quote;
++	size_t size = tokens[i].end + quote - start;
++
+ 	/* fill deprecated fields for now, this will be removed in the future */
+-	out_extras->start_offset = tokens[i].start;
+-	out_extras->end_offset = tokens[i].end;
++	out_extras->start_offset = start;
++	out_extras->end_offset = start + size;
+ 
+-	size_t start = tokens[i].start;
+-	size_t size = tokens[i].end - start;
+ 	out_extras->data = (char*)options->memory.alloc_func(options->memory.user_data, size + 1);
+ 	if (!out_extras->data)
+ 	{

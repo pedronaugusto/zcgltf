@@ -1,0 +1,26 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Pedro Augusto <16762743+pedronaugusto@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 22:40:06 +0000
+Subject: [PATCH] separate KHR_materials_unlit from the extension after it
+
+cgltf_write put no comma after KHR_materials_unlit's empty object
+(cgltf_write.h:780): cgltf_write_line asks for one after a line that starts
+with a bracket, and this line starts with the name. A material both unlit and
+of an emissive strength, iridescent, or of any later extension came out as
+text that is not JSON.
+---
+ cgltf_write.h | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/cgltf_write.h b/cgltf_write.h
+index afcffdd..d9a8fee 100644
+--- a/cgltf_write.h
++++ b/cgltf_write.h
+@@ -851,6 +851,7 @@ static void cgltf_write_material(cgltf_write_context* context, const cgltf_mater
+ 		if (material->unlit)
+ 		{
+ 			cgltf_write_line(context, "\"KHR_materials_unlit\": {}");
++			context->needs_comma = 1;
+ 		}
+ 		if (material->has_emissive_strength)
+ 		{

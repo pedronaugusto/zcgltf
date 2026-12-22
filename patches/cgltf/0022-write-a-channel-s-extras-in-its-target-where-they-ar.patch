@@ -1,0 +1,26 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Pedro Augusto <16762743+pedronaugusto@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 22:55:30 +0000
+Subject: [PATCH] write a channel's extras in its target, where they are read
+
+The parser reads a channel's extras from its target and cgltf_write put them
+beside it (cgltf_write.h:959), so the next read had none.
+---
+ cgltf_write.h | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/cgltf_write.h b/cgltf_write.h
+index 205089d..8e39ac6 100644
+--- a/cgltf_write.h
++++ b/cgltf_write.h
+@@ -1112,9 +1112,9 @@ static void cgltf_write_animation_channel(cgltf_write_context* context, const cg
+ 	CGLTF_WRITE_IDXPROP("node", animation_channel->target_node, context->data->nodes);
+ 	cgltf_write_path_type(context, "path", animation_channel->target_path);
+ 	// The parser reads a channel's extensions from its target.
++	cgltf_write_extras(context, &animation_channel->extras);
+ 	cgltf_write_kept_extensions_object(context, animation_channel->extensions, animation_channel->extensions_count);
+ 	cgltf_write_line(context, "}");
+-	cgltf_write_extras(context, &animation_channel->extras);
+ 	cgltf_write_line(context, "}");
+ }
+ 

@@ -103,7 +103,7 @@ fetches cgltf itself, pinned by hash.
 | Element sizing | `numComponents`, `componentSize`, `calcSize` |
 | Node transforms | `nodeTransformLocal`, `nodeTransformWorld` |
 | Object to index | `indexOf`, `animationIndexOf` |
-| Writing | `writeFile`, `writeAlloc` |
+| Writing | `writeFile`, `writeAlloc`, `droppedExtension` |
 | Adapters | `memoryOptions`, `freeThrough`, `fileOptions` |
 | The raw C surface | `zcgltf.c` |
 

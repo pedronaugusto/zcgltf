@@ -4,6 +4,7 @@ test {
     _ = @import("zcgltf.zig");
     _ = @import("document.zig");
     _ = @import("failure.zig");
+    _ = @import("extensions.zig");
     _ = @import("span.zig");
     _ = @import("access.zig");
     _ = @import("claims.zig");
@@ -13,6 +14,7 @@ test {
     _ = @import("writer.zig");
     _ = @import("testing/abi.zig");
     _ = @import("testing/documents.zig");
+    _ = @import("testing/extensions.zig");
     _ = @import("testing/faults.zig");
     _ = @import("testing/fuzz.zig");
     _ = @import("testing/layout.zig");

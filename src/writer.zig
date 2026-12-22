@@ -2,8 +2,7 @@
 //! dance folded into an allocating wrapper.
 //!
 //! Scope, upstream's: the writer serializes document STRUCTURE — buffer
-//! payloads are written only as GLB bin chunks or carried in existing URIs,
-//! and `EXT_meshopt_compression` is parse-only (see docs/design.md).
+//! payloads are written only as GLB bin chunks or carried in existing URIs.
 
 const std = @import("std");
 const aegis = @import("aegis");
@@ -13,12 +12,16 @@ const span = @import("span.zig");
 const t = c.types;
 const document = @import("document.zig");
 const failure_ = @import("failure.zig");
+const extensions = @import("extensions.zig");
 
 pub const Level = airlock.Level;
 pub const Reached = airlock.Reached;
 
+/// What `writeAlloc` refuses with.
+pub const SerializeError = document.Error || error{ExtensionDropped};
+
 /// What `writeFile` refuses with.
-pub const WriteError = document.Error || std.Io.Cancelable || error{TooLargeForGlb};
+pub const WriteError = SerializeError || std.Io.Cancelable || error{TooLargeForGlb};
 
 /// Writes the document to `sub_path` in `dir`: `writeAlloc`'s JSON, or a GLB
 /// of it and `data.bin`; `.invalid` in `options.type` is the type it was
@@ -138,18 +141,19 @@ fn writeGlb(w: *std.Io.Writer, layout: GlbLayout, json: []const u8, bin: []const
     try w.splatByteAll(0, layout.bin_chunk - bin.len);
 }
 
-/// Serializes the document's JSON into one block owned by `allocator`, of
-/// exactly the size cgltf asks for: the JSON text, with cgltf's terminator
-/// as the sentinel, so `allocator.free` releases the whole block. A string
-/// is written as the document holds it, in the JSON form `parse` leaves it
-/// in; what JSON does not take is escaped. A float that is infinite or not a
-/// number is refused as `InvalidGltf`, by the rule `number_not_finite`.
+/// The document's JSON in a block of `allocator`'s, a string in the JSON form
+/// the document holds it in, with what JSON does not take escaped. A float
+/// that is infinite or not a number is `InvalidGltf`, by the rule
+/// `number_not_finite`. An extension cgltf does not read is written as the
+/// JSON the document had; one that `parse` dropped is `ExtensionDropped`: see
+/// `droppedExtension`.
 pub fn writeAlloc(
     allocator: std.mem.Allocator,
     options: *const t.Options,
     data: *const t.Data,
     failure: *document.Failure,
-) document.Error![:0]u8 {
+) SerializeError![:0]u8 {
+    if (droppedExtension(data) != null) return failure_.refuse(failure, .write, .extension_dropped, .none, error.ExtensionDropped);
     const needed = c.write.cgltf_write(options, null, 0, data);
     if (needed == 0) return refuse(failure, .number_not_finite, error.InvalidGltf);
     const buffer = allocator.alloc(u8, needed) catch return refuse(failure, .out_of_memory, error.OutOfMemory);
@@ -157,6 +161,14 @@ pub fn writeAlloc(
     const written = c.write.cgltf_write(options, buffer.ptr, buffer.len, data);
     if (written != needed or buffer[needed - 1] != 0) return refuse(failure, .invalid_gltf, error.InvalidGltf);
     return buffer[0 .. needed - 1 :0];
+}
+
+/// The name of the first extension `parse` met on an object cgltf keeps none
+/// for (a texture info, a camera's projection, a sparse part), or null. It is
+/// read in the JSON `data` was parsed from, which must be as it was. A caller
+/// who writes the document without the extension sets `data.json` to null.
+pub fn droppedExtension(data: *const t.Data) ?[]const u8 {
+    return extensions.dropped(span.of(u8, data.json, data.json_size));
 }
 
 fn refuse(failure: *document.Failure, rule: failure_.Rule, e: document.Error) document.Error {

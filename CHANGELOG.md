@@ -62,6 +62,9 @@ or write memory that was not its own. Each of these is in the 0.2.0 tag:
 - `writeFile` renames over its destination, so a symbolic link there is
   replaced and not followed. A destination that cannot be opened is
   `IoError`; only a directory that is not there is `FileNotFound`.
+- `writeAlloc` and `writeFile` refuse, with `error.ExtensionDropped`, a
+  document that had an extension where cgltf keeps none, and wrote the
+  document without it before. `writeAlloc` returns `SerializeError`.
 - `validate` refuses a sparse accessor whose indices or values are
   misaligned, which glTF 2.0.1 §5.3.1 and §5.4 forbid.
 - `parse`, `parseFile`, `loadBuffers`, `loadBufferBase64`, `validate`,
@@ -106,6 +109,8 @@ or write memory that was not its own. Each of these is in the 0.2.0 tag:
   or a type glTF does not define, a node that is its own ancestor. The errors
   are the ones cgltf gave for them.
 - `NodeError`.
+- `droppedExtension`, the name of an extension a document had and cgltf did
+  not keep, and `SerializeError`, what `writeAlloc` refuses with.
 
 ### Changed
 
@@ -142,6 +147,14 @@ or write memory that was not its own. Each of these is in the 0.2.0 tag:
   and counts past 2^31. A string is escaped where JSON needs it, a float
   that is infinite or not a number is refused by name, and no locale's comma
   is written in a number.
+- A document written has the extensions it had. One cgltf does not read, and
+  `EXT_meshopt_compression`, was left out while `extensionsUsed` still named
+  it. A material both unlit and of a later extension was written as text that
+  is not JSON.
+- `Extras.data` of extras that are a string has its quotes, so it is JSON as
+  it is for any other value, and is written as such. A mesh's extras have
+  their `data`, which was null, and an animation channel's are written in its
+  target, where they are read.
 - `FileReader` takes a read that returns nothing for what it is, and reads
   again; a file that ended early is `short`, not `unreadable`.
 

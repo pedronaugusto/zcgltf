@@ -1,0 +1,243 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Pedro Augusto <16762743+pedronaugusto@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 22:40:06 +0000
+Subject: [PATCH] write the extensions the parser kept
+
+The parser keeps an extension it does not read as its name and its JSON, on
+seventeen kinds of object. cgltf_write wrote none of them, and since the
+document's extensionsUsed is written, the file claimed what it no longer
+held. Each is now written where the parser reads it, a channel's in its
+target.
+---
+ cgltf_write.h | 57 ++++++++++++++++++++++++++++++++++++++++++++++-----
+ 1 file changed, 52 insertions(+), 5 deletions(-)
+
+diff --git a/cgltf_write.h b/cgltf_write.h
+index d9a8fee..de2088f 100644
+--- a/cgltf_write.h
++++ b/cgltf_write.h
+@@ -325,6 +325,32 @@ static void cgltf_write_extras(cgltf_write_context* context, const cgltf_extras*
+ 	}
+ }
+ 
++/* What the parser kept of the extensions it does not read, each as its own JSON. The "extensions" object is open. */
++static void cgltf_write_kept_extensions(cgltf_write_context* context, const cgltf_extension* extensions, cgltf_size count)
++{
++	for (cgltf_size i = 0; i < count; ++i)
++	{
++		if (extensions[i].name)
++		{
++			cgltf_write_indent(context);
++			cgltf_write_string(context, extensions[i].name);
++			CGLTF_SPRINTF(": %s", extensions[i].data ? extensions[i].data : "{}");
++			context->needs_comma = 1;
++		}
++	}
++}
++
++/* The "extensions" object of an object none of whose extensions the parser reads. */
++static void cgltf_write_kept_extensions_object(cgltf_write_context* context, const cgltf_extension* extensions, cgltf_size count)
++{
++	if (count > 0)
++	{
++		cgltf_write_line(context, "\"extensions\": {");
++		cgltf_write_kept_extensions(context, extensions, count);
++		cgltf_write_line(context, "}");
++	}
++}
++
+ static void cgltf_write_stritem(cgltf_write_context* context, const char* item)
+ {
+ 	cgltf_write_indent(context);
+@@ -539,6 +565,7 @@ static void cgltf_write_asset(cgltf_write_context* context, const cgltf_asset* a
+ 	cgltf_write_strprop(context, "version", asset->version);
+ 	cgltf_write_strprop(context, "minVersion", asset->min_version);
+ 	cgltf_write_extras(context, &asset->extras);
++	cgltf_write_kept_extensions_object(context, asset->extensions, asset->extensions_count);
+ 	cgltf_write_line(context, "}");
+ }
+ 
+@@ -572,7 +599,7 @@ static void cgltf_write_primitive(cgltf_write_context* context, const cgltf_prim
+ 	}
+ 	cgltf_write_extras(context, &prim->extras);
+ 
+-	if (prim->has_draco_mesh_compression || prim->mappings_count > 0)
++	if (prim->has_draco_mesh_compression || prim->mappings_count > 0 || prim->extensions_count > 0)
+ 	{
+ 		cgltf_write_line(context, "\"extensions\": {");
+ 
+@@ -618,6 +645,7 @@ static void cgltf_write_primitive(cgltf_write_context* context, const cgltf_prim
+ 			cgltf_write_line(context, "}");
+ 		}
+ 
++		cgltf_write_kept_extensions(context, prim->extensions, prim->extensions_count);
+ 		cgltf_write_line(context, "}");
+ 	}
+ }
+@@ -642,6 +670,7 @@ static void cgltf_write_mesh(cgltf_write_context* context, const cgltf_mesh* mes
+ 	}
+ 
+ 	cgltf_write_extras(context, &mesh->extras);
++	cgltf_write_kept_extensions_object(context, mesh->extensions, mesh->extensions_count);
+ 	cgltf_write_line(context, "}");
+ }
+ 
+@@ -655,6 +684,7 @@ static void cgltf_write_buffer_view(cgltf_write_context* context, const cgltf_bu
+ 	cgltf_write_sizeprop(context, "byteStride", view->stride, 0);
+ 	// NOTE: We skip writing "target" because the spec says its usage can be inferred.
+ 	cgltf_write_extras(context, &view->extras);
++	cgltf_write_kept_extensions_object(context, view->extensions, view->extensions_count);
+ 	cgltf_write_line(context, "}");
+ }
+ 
+@@ -666,6 +696,7 @@ static void cgltf_write_buffer(cgltf_write_context* context, const cgltf_buffer*
+ 	cgltf_write_strprop(context, "uri", buffer->uri);
+ 	cgltf_write_sizeprop(context, "byteLength", buffer->size, (cgltf_size)-1);
+ 	cgltf_write_extras(context, &buffer->extras);
++	cgltf_write_kept_extensions_object(context, buffer->extensions, buffer->extensions_count);
+ 	cgltf_write_line(context, "}");
+ }
+ 
+@@ -760,7 +791,7 @@ static void cgltf_write_material(cgltf_write_context* context, const cgltf_mater
+ 		cgltf_write_line(context, "}");
+ 	}
+ 
+-	if (material->unlit || material->has_pbr_specular_glossiness || material->has_clearcoat || material->has_ior || material->has_specular || material->has_transmission || material->has_sheen || material->has_volume || material->has_emissive_strength || material->has_iridescence || material->has_anisotropy || material->has_dispersion || material->has_diffuse_transmission)
++	if (material->unlit || material->has_pbr_specular_glossiness || material->has_clearcoat || material->has_ior || material->has_specular || material->has_transmission || material->has_sheen || material->has_volume || material->has_emissive_strength || material->has_iridescence || material->has_anisotropy || material->has_dispersion || material->has_diffuse_transmission || material->extensions_count > 0)
+ 	{
+ 		cgltf_write_line(context, "\"extensions\": {");
+ 		if (material->has_clearcoat)
+@@ -901,6 +932,7 @@ static void cgltf_write_material(cgltf_write_context* context, const cgltf_mater
+ 			cgltf_write_floatprop(context, "dispersion", params->dispersion, 0.f);
+ 			cgltf_write_line(context, "}");
+ 		}
++		cgltf_write_kept_extensions(context, material->extensions, material->extensions_count);
+ 		cgltf_write_line(context, "}");
+ 	}
+ 
+@@ -924,6 +956,7 @@ static void cgltf_write_image(cgltf_write_context* context, const cgltf_image* i
+ 	CGLTF_WRITE_IDXPROP("bufferView", image->buffer_view, context->data->buffer_views);
+ 	cgltf_write_strprop(context, "mimeType", image->mime_type);
+ 	cgltf_write_extras(context, &image->extras);
++	cgltf_write_kept_extensions_object(context, image->extensions, image->extensions_count);
+ 	cgltf_write_line(context, "}");
+ }
+ 
+@@ -934,7 +967,7 @@ static void cgltf_write_texture(cgltf_write_context* context, const cgltf_textur
+ 	CGLTF_WRITE_IDXPROP("source", texture->image, context->data->images);
+ 	CGLTF_WRITE_IDXPROP("sampler", texture->sampler, context->data->samplers);
+ 
+-	if (texture->has_basisu || texture->has_webp)
++	if (texture->has_basisu || texture->has_webp || texture->extensions_count > 0)
+ 	{
+ 		cgltf_write_line(context, "\"extensions\": {");
+ 		if (texture->has_basisu)
+@@ -951,6 +984,7 @@ static void cgltf_write_texture(cgltf_write_context* context, const cgltf_textur
+ 			CGLTF_WRITE_IDXPROP("source", texture->webp_image, context->data->images);
+ 			cgltf_write_line(context, "}");
+ 		}
++		cgltf_write_kept_extensions(context, texture->extensions, texture->extensions_count);
+ 		cgltf_write_line(context, "}");
+ 	}
+ 	cgltf_write_extras(context, &texture->extras);
+@@ -965,6 +999,7 @@ static void cgltf_write_skin(cgltf_write_context* context, const cgltf_skin* ski
+ 	CGLTF_WRITE_IDXARRPROP("joints", skin->joints_count, skin->joints, context->data->nodes);
+ 	cgltf_write_strprop(context, "name", skin->name);
+ 	cgltf_write_extras(context, &skin->extras);
++	cgltf_write_kept_extensions_object(context, skin->extensions, skin->extensions_count);
+ 	cgltf_write_line(context, "}");
+ }
+ 
+@@ -1019,6 +1054,7 @@ static void cgltf_write_animation_sampler(cgltf_write_context* context, const cg
+ 	CGLTF_WRITE_IDXPROP("input", animation_sampler->input, context->data->accessors);
+ 	CGLTF_WRITE_IDXPROP("output", animation_sampler->output, context->data->accessors);
+ 	cgltf_write_extras(context, &animation_sampler->extras);
++	cgltf_write_kept_extensions_object(context, animation_sampler->extensions, animation_sampler->extensions_count);
+ 	cgltf_write_line(context, "}");
+ }
+ 
+@@ -1029,6 +1065,8 @@ static void cgltf_write_animation_channel(cgltf_write_context* context, const cg
+ 	cgltf_write_line(context, "\"target\": {");
+ 	CGLTF_WRITE_IDXPROP("node", animation_channel->target_node, context->data->nodes);
+ 	cgltf_write_path_type(context, "path", animation_channel->target_path);
++	// The parser reads a channel's extensions from its target.
++	cgltf_write_kept_extensions_object(context, animation_channel->extensions, animation_channel->extensions_count);
+ 	cgltf_write_line(context, "}");
+ 	cgltf_write_extras(context, &animation_channel->extras);
+ 	cgltf_write_line(context, "}");
+@@ -1058,6 +1096,7 @@ static void cgltf_write_animation(cgltf_write_context* context, const cgltf_anim
+ 		cgltf_write_line(context, "]");
+ 	}
+ 	cgltf_write_extras(context, &animation->extras);
++	cgltf_write_kept_extensions_object(context, animation->extensions, animation->extensions_count);
+ 	cgltf_write_line(context, "}");
+ }
+ 
+@@ -1070,6 +1109,7 @@ static void cgltf_write_sampler(cgltf_write_context* context, const cgltf_sample
+ 	cgltf_write_intprop(context, "wrapS", sampler->wrap_s, 10497);
+ 	cgltf_write_intprop(context, "wrapT", sampler->wrap_t, 10497);
+ 	cgltf_write_extras(context, &sampler->extras);
++	cgltf_write_kept_extensions_object(context, sampler->extensions, sampler->extensions_count);
+ 	cgltf_write_line(context, "}");
+ }
+ 
+@@ -1100,7 +1140,7 @@ static void cgltf_write_node(cgltf_write_context* context, const cgltf_node* nod
+ 		CGLTF_WRITE_IDXPROP("skin", node->skin, context->data->skins);
+ 	}
+ 
+-	bool has_extension = node->light || (node->has_mesh_gpu_instancing && node->mesh_gpu_instancing.attributes_count > 0);
++	bool has_extension = node->light || (node->has_mesh_gpu_instancing && node->mesh_gpu_instancing.attributes_count > 0) || node->extensions_count > 0;
+ 	if(has_extension)
+ 		cgltf_write_line(context, "\"extensions\": {");
+ 
+@@ -1132,6 +1172,8 @@ static void cgltf_write_node(cgltf_write_context* context, const cgltf_node* nod
+ 		cgltf_write_line(context, "}");
+ 	}
+ 
++	cgltf_write_kept_extensions(context, node->extensions, node->extensions_count);
++
+ 	if (has_extension)
+ 		cgltf_write_line(context, "}");
+ 
+@@ -1155,6 +1197,7 @@ static void cgltf_write_scene(cgltf_write_context* context, const cgltf_scene* s
+ 	cgltf_write_strprop(context, "name", scene->name);
+ 	CGLTF_WRITE_IDXARRPROP("nodes", scene->nodes_count, scene->nodes, context->data->nodes);
+ 	cgltf_write_extras(context, &scene->extras);
++	cgltf_write_kept_extensions_object(context, scene->extensions, scene->extensions_count);
+ 	cgltf_write_line(context, "}");
+ }
+ 
+@@ -1193,6 +1236,7 @@ static void cgltf_write_accessor(cgltf_write_context* context, const cgltf_acces
+ 		cgltf_write_line(context, "}");
+ 	}
+ 	cgltf_write_extras(context, &accessor->extras);
++	cgltf_write_kept_extensions_object(context, accessor->extensions, accessor->extensions_count);
+ 	cgltf_write_line(context, "}");
+ }
+ 
+@@ -1234,6 +1278,7 @@ static void cgltf_write_camera(cgltf_write_context* context, const cgltf_camera*
+ 		cgltf_write_line(context, "}");
+ 	}
+ 	cgltf_write_extras(context, &camera->extras);
++	cgltf_write_kept_extensions_object(context, camera->extensions, camera->extensions_count);
+ 	cgltf_write_line(context, "}");
+ }
+ 
+@@ -1585,7 +1630,7 @@ cgltf_size cgltf_write(const cgltf_options* options, char* buffer, cgltf_size si
+ 		cgltf_write_line(context, "]");
+ 	}
+ 
+-	if (data->lights_count > 0 || data->variants_count > 0)
++	if (data->lights_count > 0 || data->variants_count > 0 || data->data_extensions_count > 0)
+ 	{
+ 		cgltf_write_line(context, "\"extensions\": {");
+ 
+@@ -1613,6 +1658,8 @@ cgltf_size cgltf_write(const cgltf_options* options, char* buffer, cgltf_size si
+ 			cgltf_write_line(context, "}");
+ 		}
+ 
++		cgltf_write_kept_extensions(context, data->data_extensions, data->data_extensions_count);
++
+ 		cgltf_write_line(context, "}");
+ 	}
+ 
