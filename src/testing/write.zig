@@ -17,6 +17,9 @@ test "writeFile writes the bytes upstream's writer wrote, as JSON and as GLB" {
         const parsed = try zcgltf.parse(&parse_options, .init(source), &failure);
         defer parsed.deinit();
         for ([_]zcgltf.FileType{ .gltf, .glb }) |file_type| {
+            // Upstream writes this one as JSON and loses the bin chunk;
+            // `writeFile` refuses it, below.
+            if (file_type == .gltf and parsed.data.bin != null) continue;
             var options = std.mem.zeroes(zcgltf.Options);
             options.type = file_type;
             // Upstream opens its path with fopen, against the working
@@ -33,6 +36,28 @@ test "writeFile writes the bytes upstream's writer wrote, as JSON and as GLB" {
         }
     }
     try std.testing.expectEqual(@as(usize, 0), failure.frames().len);
+}
+
+test "a document is written as the type it was parsed from, and its bin chunk is never dropped" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var failure: zcgltf.Failure = .{};
+    var options = std.mem.zeroes(zcgltf.Options);
+    const parsed = try zcgltf.parse(&options, .init(documents.triangle_glb), &failure);
+    defer parsed.deinit();
+    // The options it was parsed with, whose type is `.invalid`.
+    _ = try zcgltf.writeFile(std.testing.allocator, std.testing.io, tmp.dir, "out", &options, parsed.data, .none, &failure);
+    var buffer: [1 << 12]u8 = undefined;
+    const glb = try tmp.dir.readFile(std.testing.io, "out", &buffer);
+    const again = try zcgltf.parse(&options, .init(glb), &failure);
+    defer again.deinit();
+    try zcgltf.loadBuffers(again.data, null, &failure);
+    try std.testing.expectEqualSlices(u8, &documents.payload, zcgltf.bufferViewData(&again.data.buffer_views.?[0]).?.ptr[0..documents.payload.len]); // safe: the two views are the payload's two parts
+
+    options.type = .gltf;
+    try std.testing.expectError(error.InvalidOptions, zcgltf.writeFile(std.testing.allocator, std.testing.io, tmp.dir, "json", &options, parsed.data, .none, &failure));
+    try std.testing.expectEqualSlices(zcgltf.Frame, &.{.{ .call = .write_file, .rule = .buffer_in_bin_chunk, .object = .buffer(0) }}, failure.frames());
+    try std.testing.expectError(error.FileNotFound, tmp.dir.access(std.testing.io, "json", .{}));
 }
 
 /// The triangle as a GLB, written through `io` to `out.glb` in `dir`.

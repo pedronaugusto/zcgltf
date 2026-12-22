@@ -83,6 +83,9 @@ pub const Rule = enum {
     sparse_index_past_count,
     /// A node is its own ancestor, or has one that is; `object` is the node.
     nodes_loop,
+    /// A buffer's bytes are in the GLB's bin chunk alone, and the write asked
+    /// for JSON, which has nowhere to put them; `object` is the buffer.
+    buffer_in_bin_chunk,
     /// The document holds a float that is infinite or not a number, which
     /// JSON cannot write.
     number_not_finite,

@@ -20,12 +20,12 @@ pub const Reached = airlock.Reached;
 /// What `writeFile` refuses with.
 pub const WriteError = document.Error || error{TooLargeForGlb};
 
-/// Writes the document to `sub_path` in `dir`: its JSON, or with
-/// `options.type = .glb` a GLB (glTF 2.0 §4.4) holding the JSON and
-/// `data.bin` as the bin chunk. The JSON is `writeAlloc`'s, serialized on
-/// `allocator`. airlock writes the file beside its destination, syncs it at
-/// `level` and renames it over, so a refused write leaves the destination
-/// old, or new and whole; what the filesystem reached is returned.
+/// Writes the document to `sub_path` in `dir`: `writeAlloc`'s JSON, or a GLB
+/// of it and `data.bin`; `.invalid` in `options.type` is the type it was
+/// parsed from. JSON is refused, as `InvalidOptions`, while a buffer is in
+/// the bin chunk alone. airlock writes beside the destination, syncs at
+/// `level` and renames, so a refused write leaves the destination old, or
+/// new and whole. Returns what the filesystem reached.
 pub fn writeFile(
     allocator: std.mem.Allocator,
     io: std.Io,
@@ -36,10 +36,16 @@ pub fn writeFile(
     level: Level,
     failure: *document.Failure,
 ) WriteError!Reached {
+    const as_glb = switch (options.type) {
+        .glb => true,
+        .gltf => false,
+        .invalid, .max_enum => data.file_type == .glb,
+    };
+    if (!as_glb and onlyInBin(data)) return failure_.refuse(failure, .write_file, .buffer_in_bin_chunk, .buffer(0), error.InvalidOptions);
     const json = try writeAlloc(allocator, options, data, failure);
     defer allocator.free(json);
     const bin = binChunk(data);
-    const layout: ?GlbLayout = if (options.type == .glb) try glbLayout(json.len, bin.len, failure) else null;
+    const layout: ?GlbLayout = if (as_glb) try glbLayout(json.len, bin.len, failure) else null;
 
     var pending = airlock.create(io, dir, sub_path, .{}) catch |e| return switch (e) {
         error.FileNotFound => failure_.refuse(failure, .write_file, .file_not_found, .none, error.FileNotFound),
@@ -60,6 +66,13 @@ pub fn writeFile(
 
 fn ioError(failure: *document.Failure, rule: failure_.Rule) document.Error {
     return failure_.refuse(failure, .write_file, rule, .none, error.IoError);
+}
+
+/// Whether the first buffer, which glTF 2.0 §3.6.1.2 lets a GLB store, has no
+/// URI of its own and is the bin chunk.
+fn onlyInBin(data: *const t.Data) bool {
+    const buffers = span.of(t.Buffer, data.buffers, data.buffers_count);
+    return buffers.len != 0 and buffers[0].uri == null and data.bin != null;
 }
 
 /// The bytes upstream writes as the bin chunk: `data.bin`, or none.
