@@ -134,7 +134,7 @@ pub fn decodeUri(uri: [:0]u8) []u8 {
 
 /// Structural validation beyond what parsing enforces: every view inside its
 /// buffer, every accessor and its sparse parts inside their views and
-/// aligned, sparse indices, required attributes. A
+/// aligned, sparse indices, required attributes, no node its own ancestor. A
 /// refusal of zcgltf's own names the rule and the object; cgltf's names
 /// neither, so its frame is cgltf's result. What indices say is checked once
 /// the buffers are loaded.
@@ -156,11 +156,13 @@ fn checkClaims(data: *const t.Data, failure: *Failure) Error!void {
         claims.accessor(accessor) catch |e| return refuseClaim(failure, e, .accessor(i));
         claims.sparseIndices(accessor) catch |e| return refuseClaim(failure, e, .accessor(i));
     }
+    for (span.of(t.Node, data.nodes, data.nodes_count), 0..) |*node, i|
+        claims.ancestors(node) catch |e| return refuseClaim(failure, e, .node(i));
 }
 
 fn refuseClaim(failure: *Failure, refusal: claims.Refusal, object: failure_.Object) Error {
     const e: Error = switch (refusal) {
-        error.component_type_invalid, error.type_invalid, error.accessor_count_past_range, error.sparse_indices_type_invalid => error.InvalidGltf,
+        error.component_type_invalid, error.type_invalid, error.accessor_count_past_range, error.sparse_indices_type_invalid, error.nodes_loop => error.InvalidGltf,
         error.accessor_past_view, error.view_past_buffer, error.compressed_region_past_buffer, error.sparse_indices_past_view, error.sparse_values_past_view, error.sparse_index_past_count => error.DataTooShort,
     };
     return failure_.refuse(failure, .validate, claims.rule(refusal), object, e);
@@ -357,6 +359,7 @@ test "what lies past what holds it is refused, naming the object" {
         .{ .body = "\"accessors\":[{\"componentType\":5124,\"type\":\"SCALAR\",\"count\":1}]", .rule = .component_type_invalid, .object = .accessor(0), .e = error.InvalidGltf },
         .{ .body = "\"accessors\":[{\"componentType\":5126,\"type\":\"VEC5\",\"count\":1}]", .rule = .type_invalid, .object = .accessor(0), .e = error.InvalidGltf },
         .{ .body = "\"accessors\":[{\"componentType\":5126,\"type\":\"MAT4\",\"count\":9223372036854775807}]", .rule = .accessor_count_past_range, .object = .accessor(0), .e = error.InvalidGltf },
+        .{ .body = "\"nodes\":[{},{\"children\":[2]},{\"children\":[1]}]", .rule = .nodes_loop, .object = .node(1), .e = error.InvalidGltf },
     };
     for (cases) |case| {
         var failure: Failure = .{};

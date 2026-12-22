@@ -81,6 +81,8 @@ pub const Rule = enum {
     /// A sparse index names no element of its accessor; `object` is the
     /// accessor.
     sparse_index_past_count,
+    /// A node is its own ancestor, or has one that is; `object` is the node.
+    nodes_loop,
     /// The document holds a float that is infinite or not a number, which
     /// JSON cannot write.
     number_not_finite,
@@ -106,7 +108,7 @@ pub const Object = struct {
     /// Meaningful only when `kind` is not `none`, and 0 when it is.
     index: u64 = 0,
 
-    pub const Kind = enum { none, accessor, buffer, buffer_view };
+    pub const Kind = enum { none, accessor, buffer, buffer_view, node };
 
     pub const none: Object = .{};
 
@@ -120,6 +122,10 @@ pub const Object = struct {
 
     pub fn bufferView(index: usize) Object {
         return .{ .kind = .buffer_view, .index = index };
+    }
+
+    pub fn node(index: usize) Object {
+        return .{ .kind = .node, .index = index };
     }
 };
 

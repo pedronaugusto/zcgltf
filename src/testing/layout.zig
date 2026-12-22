@@ -464,3 +464,57 @@ fn expectHeld(comptime E: type, at: *const E, stated: i32) !void {
 test "a sampler holds whatever integer its document states" {
     try shakedown.check(std.testing.allocator, {}, holdsItsType, .{});
 }
+
+/// Nodes, their children drawn from any of them, so that some documents'
+/// parents go round. cgltf parses those, as long as no node has two
+/// parents.
+fn climbsOrRefuses(_: void, case: *shakedown.Case) !void {
+    const s = case.source;
+    const count = gen.intRange(s, usize, 1, 6);
+    var parents: [6]?usize = @splat(null);
+    for (parents[0..count]) |*parent| parent.* = if (gen.boolean(s)) gen.intRange(s, usize, 0, count - 1) else null;
+
+    var text: [1024]u8 = undefined;
+    var w: std.Io.Writer = .fixed(&text);
+    try w.writeAll("{\"asset\":{\"version\":\"2.0\"},\"nodes\":[");
+    for (0..count) |i| {
+        try w.print("{s}{{\"translation\":[1,0,0]", .{if (i == 0) "" else ","});
+        var separator: []const u8 = ",\"children\":[";
+        for (parents[0..count], 0..) |parent, child| if (parent == i) {
+            try w.print("{s}{d}", .{ separator, child });
+            separator = ",";
+        };
+        try w.writeAll(if (separator.len > 1) "}" else "]}");
+    }
+    try w.writeAll("]}");
+    case.note("{s}", .{w.buffered()});
+
+    var options = std.mem.zeroes(zcgltf.Options);
+    var failure: zcgltf.Failure = .{};
+    const parsed = try zcgltf.parse(&options, .init(w.buffered()), &failure);
+    defer parsed.deinit();
+    var any_loops = false;
+    for (parsed.data.nodes.?[0..count], 0..) |*node, i| {
+        var climbed: usize = 0;
+        var at: ?usize = i;
+        while (at) |index| : (at = parents[index]) {
+            climbed += 1;
+            if (climbed > count) break;
+        }
+        const loops = climbed > count;
+        any_loops = any_loops or loops;
+        if (loops) {
+            try std.testing.expectError(error.NodesLoop, zcgltf.nodeTransformWorld(node));
+        } else {
+            // One step along x for the node and for each of its ancestors.
+            const world = try zcgltf.nodeTransformWorld(node);
+            try std.testing.expectEqual(@as(f32, @floatFromInt(climbed)), world[12]);
+        }
+    }
+    const accepted = if (zcgltf.validate(parsed.data, &failure)) |_| true else |_| false;
+    try std.testing.expectEqual(!any_loops, accepted);
+}
+
+test "nodes whose parents go round are refused, and the others climbed to their root" {
+    try shakedown.check(std.testing.allocator, {}, climbsOrRefuses, .{});
+}

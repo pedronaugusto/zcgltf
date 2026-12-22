@@ -125,6 +125,7 @@ pub const Decoded = document_area.Decoded;
 // Reading parsed data.
 pub const nodeTransformLocal = access_area.nodeTransformLocal;
 pub const nodeTransformWorld = access_area.nodeTransformWorld;
+pub const NodeError = access_area.NodeError;
 pub const bufferViewData = access_area.bufferViewData;
 pub const findAccessor = access_area.findAccessor;
 pub const readFloat = access_area.readFloat;

@@ -11,7 +11,8 @@ const span = @import("span.zig");
 const t = c.types;
 const Rule = @import("failure.zig").Rule;
 
-/// Why an accessor or a view cannot be read, each named as its `Rule`.
+/// Why an accessor, a view or a node cannot be read, each named as its
+/// `Rule`.
 pub const Refusal = error{
     component_type_invalid,
     type_invalid,
@@ -23,6 +24,7 @@ pub const Refusal = error{
     sparse_indices_past_view,
     sparse_values_past_view,
     sparse_index_past_count,
+    nodes_loop,
 };
 
 /// The refusal as the rule of a frame.
@@ -116,6 +118,19 @@ pub fn isIndex(component_type: t.ComponentType) bool {
         .r_8u, .r_16u, .r_32u => true,
         .invalid, .r_8, .r_16, .r_32f, .max_enum => false,
     };
+}
+
+/// Refuses a node whose parents go round. cgltf parses such a document, and
+/// climbing from the node would never end.
+pub fn ancestors(node: *const t.Node) Refusal!void {
+    var slow = node;
+    var fast = node;
+    while (true) {
+        fast = fast.parent orelse return;
+        fast = fast.parent orelse return;
+        slow = slow.parent orelse return;
+        if (slow == fast) return error.nodes_loop;
+    }
 }
 
 const Checked = aegis.int.Checked(usize);

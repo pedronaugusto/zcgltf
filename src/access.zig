@@ -14,8 +14,14 @@ pub fn nodeTransformLocal(node: *const t.Node) [16]f32 {
     return out;
 }
 
+/// The node's parents go round, so it has no world transform.
+pub const NodeError = error{NodesLoop};
+
 /// The local transform pre-multiplied by every ancestor's, same layout.
-pub fn nodeTransformWorld(node: *const t.Node) [16]f32 {
+/// Refuses a node that is its own ancestor, or has one that is: such a
+/// document parses, and only `validate` would have refused it.
+pub fn nodeTransformWorld(node: *const t.Node) NodeError![16]f32 {
+    claims.ancestors(node) catch return error.NodesLoop;
     var out: [16]f32 = undefined;
     c.access.cgltf_node_transform_world(node, &out);
     return out;
@@ -244,6 +250,19 @@ test readUint {
     }
 }
 
+test "a node whose parents go round has no world transform" {
+    var options = std.mem.zeroes(t.Options);
+    var failure: document.Failure = .{};
+    // 0 and 1 are each other's parents, 2 hangs from them, 3 stands alone.
+    const parsed = try document.parse(&options, .init(
+        \\{"asset":{"version":"2.0"},"nodes":[{"children":[1]},{"children":[0,2]},{},{}]}
+    ), &failure);
+    defer parsed.deinit();
+    const nodes = parsed.data.nodes.?[0..4];
+    for (nodes[0..3]) |*node| try std.testing.expectError(error.NodesLoop, nodeTransformWorld(node));
+    _ = try nodeTransformWorld(&nodes[3]);
+}
+
 test nodeTransformLocal {
     var options = std.mem.zeroes(t.Options);
     const parsed = try parseTestAsset(&options);
@@ -253,10 +272,27 @@ test nodeTransformLocal {
     // The asset's one node carries no TRS, so both transforms are identity.
     const node = &data.nodes.?[0];
     const local = nodeTransformLocal(node);
-    const world = nodeTransformWorld(node);
+    const world = try nodeTransformWorld(node);
     try std.testing.expectEqual(@as(f32, 1), local[0]);
     try std.testing.expectEqual(@as(f32, 1), local[15]);
     try std.testing.expectEqualSlices(f32, &local, &world);
+}
+
+test "a node's world transform is its parent's times its own" {
+    var options = std.mem.zeroes(t.Options);
+    var failure: document.Failure = .{};
+    // The parent moves by 10 along x and turns a quarter about z; the child
+    // moves by (1, 2, 3) and doubles.
+    const parsed = try document.parse(&options, .init(
+        \\{"asset":{"version":"2.0"},"nodes":[
+        \\{"children":[1],"translation":[10,0,0],"rotation":[0,0,0.70710678,0.70710678]},
+        \\{"translation":[1,2,3],"scale":[2,2,2]}]}
+    ), &failure);
+    defer parsed.deinit();
+    const child = &parsed.data.nodes.?[1];
+    try std.testing.expectEqual([16]f32{ 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 1, 2, 3, 1 }, nodeTransformLocal(child));
+    const world = [16]f32{ 0, 2, 0, 0, -2, 0, 0, 0, 0, 0, 2, 0, 8, 1, 3, 1 };
+    for (world, try nodeTransformWorld(child)) |expected, actual| try std.testing.expectApproxEqAbs(expected, actual, 1e-5);
 }
 
 test "a sparse accessor unpacks its base with its own values in place" {
