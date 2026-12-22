@@ -269,3 +269,19 @@ fn expectNames(expected: []const []const u8, names: anytype, count: usize) !void
     try std.testing.expectEqual(expected.len, count);
     for (expected, names.?[0..count]) |name, actual| try std.testing.expectEqualStrings(name, std.mem.span(actual orelse return error.Unnamed));
 }
+
+test "a float JSON has no number for makes the write return 0" {
+    const document = try parsed("\"nodes\":[{\"translation\":[1,2,3]}],\"materials\":[{\"alphaMode\":\"MASK\",\"alphaCutoff\":0.25}]");
+    defer document.deinit();
+    const options = std.mem.zeroes(zcgltf.Options);
+    const data = document.data;
+    try expectWritten(data, &.{ "[1, 2, 3]", "0.25" });
+    for ([_]*f32{ &data.nodes.?[0].translation[1], &data.materials.?[0].alpha_cutoff }) |value| {
+        const finite = value.*;
+        for ([_]f32{ std.math.inf(f32), -std.math.inf(f32), std.math.nan(f32) }) |bad| {
+            value.* = bad;
+            try std.testing.expectEqual(@as(usize, 0), c.write.cgltf_write(&options, null, 0, data));
+        }
+        value.* = finite;
+    }
+}

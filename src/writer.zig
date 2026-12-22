@@ -121,9 +121,10 @@ fn writeGlb(w: *std.Io.Writer, layout: GlbLayout, json: []const u8, bin: []const
 
 /// Serializes the document's JSON into one block owned by `allocator`, of
 /// exactly the size cgltf asks for: the JSON text, with cgltf's terminator
-/// as the sentinel, so `allocator.free` releases the whole block. cgltf
-/// reports no reason a write fails, so a refusal's frame is `invalid_gltf`;
-/// a refused allocation's is `out_of_memory`.
+/// as the sentinel, so `allocator.free` releases the whole block. A string
+/// is written as the document holds it, in the JSON form `parse` leaves it
+/// in; what JSON does not take is escaped. A float that is infinite or not a
+/// number is refused as `InvalidGltf`, by the rule `number_not_finite`.
 pub fn writeAlloc(
     allocator: std.mem.Allocator,
     options: *const t.Options,
@@ -131,7 +132,7 @@ pub fn writeAlloc(
     failure: *document.Failure,
 ) document.Error![:0]u8 {
     const needed = c.write.cgltf_write(options, null, 0, data);
-    if (needed == 0) return refuse(failure, .invalid_gltf, error.InvalidGltf);
+    if (needed == 0) return refuse(failure, .number_not_finite, error.InvalidGltf);
     const buffer = allocator.alloc(u8, needed) catch return refuse(failure, .out_of_memory, error.OutOfMemory);
     errdefer allocator.free(buffer);
     const written = c.write.cgltf_write(options, buffer.ptr, buffer.len, data);
@@ -209,4 +210,14 @@ test "a GLB whose sizes do not fit their u32 is refused, naming the size" {
     try std.testing.expectEqual(GlbLayout{ .json_chunk = 4, .bin_chunk = 0, .length = 24 }, try glbLayout(4, 0, &failure));
     // The largest container that fits is not refused.
     _ = try glbLayout(max - 12 - 8 - 3, 0, &failure);
+}
+
+test "a float JSON has no number for is refused by name" {
+    var options = std.mem.zeroes(t.Options);
+    var failure: document.Failure = .{};
+    const parsed = try document.parse(&options, .init("{\"asset\":{\"version\":\"2.0\"},\"nodes\":[{\"scale\":[1,2,3]}]}"), &failure);
+    defer parsed.deinit();
+    parsed.data.nodes.?[0].scale[2] = std.math.inf(f32);
+    try std.testing.expectError(error.InvalidGltf, writeAlloc(std.testing.allocator, &options, parsed.data, &failure));
+    try std.testing.expectEqualSlices(failure_.Frame, &.{.{ .call = .write, .rule = .number_not_finite }}, failure.frames());
 }

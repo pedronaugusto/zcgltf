@@ -84,7 +84,10 @@ fn exercise(gpa: std.mem.Allocator, options: *const zcgltf.Options, data: *zcglt
         error.OutOfMemory => return err,
         else => return refused(&failure, .write),
     };
-    gpa.free(json);
+    defer gpa.free(json);
+    // What was written is a document again.
+    const again = try zcgltf.parse(options, .init(json), &failure);
+    again.deinit();
 }
 
 /// A refusal leaves one frame, naming the call that refused.

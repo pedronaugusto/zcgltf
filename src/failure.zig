@@ -47,6 +47,9 @@ pub const Rule = enum {
     /// §3.6.2.4: a vertex attribute's elements are not 4 bytes apart or a
     /// multiple of it; `object` is its accessor.
     attribute_stride_misaligned,
+    /// The document holds a float that is infinite or not a number, which
+    /// JSON cannot write.
+    number_not_finite,
     /// glTF 2.0 §4.4: the JSON chunk, padded to 4 bytes, is longer than the
     /// u32 its chunk header gives it.
     glb_json_chunk_past_u32,

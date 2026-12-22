@@ -1,0 +1,115 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Pedro Augusto <16762743+pedronaugusto@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 20:56:54 +0000
+Subject: [PATCH] write no number JSON has none for, and a point in every
+ locale
+
+cgltf_write printed an infinite float or a NaN as inf or nan
+(cgltf_write.h:296, 328), which is not JSON. It now returns 0 for such a
+document, and cgltf_write_file writes no file for it. A number in an array
+kept the locale's decimal comma, which one outside an array had put right;
+both go through one function.
+---
+ cgltf_write.h | 46 ++++++++++++++++++++++++++++++----------------
+ 1 file changed, 30 insertions(+), 16 deletions(-)
+
+diff --git a/cgltf_write.h b/cgltf_write.h
+index 0d5795d..afcffdd 100644
+--- a/cgltf_write.h
++++ b/cgltf_write.h
+@@ -103,6 +103,7 @@ typedef struct {
+ 	int needs_comma;
+ 	uint32_t extension_flags;
+ 	uint32_t required_extension_flags;
++	int number_not_finite;
+ } cgltf_write_context;
+ 
+ #define CGLTF_MIN(a, b) (a < b ? a : b)
+@@ -351,23 +352,34 @@ static void cgltf_write_sizeprop(cgltf_write_context* context, const char* label
+ 	}
+ }
+ 
++static void cgltf_write_float(cgltf_write_context* context, float val)
++{
++	if (!(val >= -FLT_MAX && val <= FLT_MAX))
++	{
++		context->number_not_finite = 1;
++		return;
++	}
++
++	CGLTF_SPRINTF("%.*g", CGLTF_DECIMAL_DIG, val);
++
++	if (context->cursor)
++	{
++		char *decimal_comma = strchr(context->cursor - context->tmp, ',');
++		if (decimal_comma)
++		{
++			*decimal_comma = '.';
++		}
++	}
++}
++
+ static void cgltf_write_floatprop(cgltf_write_context* context, const char* label, float val, float def)
+ {
+ 	if (val != def)
+ 	{
+ 		cgltf_write_indent(context);
+ 		CGLTF_SPRINTF("\"%s\": ", label);
+-		CGLTF_SPRINTF("%.*g", CGLTF_DECIMAL_DIG, val);
++		cgltf_write_float(context, val);
+ 		context->needs_comma = 1;
+-
+-		if (context->cursor)
+-		{
+-			char *decimal_comma = strchr(context->cursor - context->tmp, ',');
+-			if (decimal_comma)
+-			{
+-				*decimal_comma = '.';
+-			}
+-		}
+ 	}
+ }
+ 
+@@ -389,12 +401,9 @@ static void cgltf_write_floatarrayprop(cgltf_write_context* context, const char*
+ 	{
+ 		if (i != 0)
+ 		{
+-			CGLTF_SPRINTF(", %.*g", CGLTF_DECIMAL_DIG, vals[i]);
+-		}
+-		else
+-		{
+-			CGLTF_SPRINTF("%.*g", CGLTF_DECIMAL_DIG, vals[i]);
++			CGLTF_SPRINTF("%s", ", ");
+ 		}
++		cgltf_write_float(context, vals[i]);
+ 	}
+ 	CGLTF_SPRINTF("]");
+ 	context->needs_comma = 1;
+@@ -1309,6 +1318,10 @@ static void cgltf_write_glb(FILE* file, const void* json_buf, const cgltf_size j
+ cgltf_result cgltf_write_file(const cgltf_options* options, const char* path, const cgltf_data* data)
+ {
+ 	cgltf_size expected = cgltf_write(options, NULL, 0, data);
++	if (expected == 0)
++	{
++		return cgltf_result_invalid_gltf;
++	}
+ 	char* buffer = (char*) malloc(expected);
+ 	cgltf_size actual = cgltf_write(options, buffer, expected, data);
+ 	if (expected != actual) {
+@@ -1431,6 +1444,7 @@ cgltf_size cgltf_write(const cgltf_options* options, char* buffer, cgltf_size si
+ 	ctx.needs_comma = 0;
+ 	ctx.extension_flags = 0;
+ 	ctx.required_extension_flags = 0;
++	ctx.number_not_finite = 0;
+ 
+ 	cgltf_write_context* context = &ctx;
+ 
+@@ -1639,7 +1653,7 @@ cgltf_size cgltf_write(const cgltf_options* options, char* buffer, cgltf_size si
+ 
+ 	// snprintf does not include the null terminator in its return value, so be sure to include it
+ 	// in the returned byte count.
+-	return 1 + ctx.chars_written;
++	return ctx.number_not_finite ? 0 : 1 + ctx.chars_written;
+ }
+ 
+ #endif /* #ifdef CGLTF_WRITE_IMPLEMENTATION */
