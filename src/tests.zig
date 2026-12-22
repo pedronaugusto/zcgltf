@@ -6,6 +6,7 @@ test {
     _ = @import("failure.zig");
     _ = @import("span.zig");
     _ = @import("access.zig");
+    _ = @import("claims.zig");
     _ = @import("indices.zig");
     _ = @import("memory.zig");
     _ = @import("file.zig");
@@ -14,6 +15,7 @@ test {
     _ = @import("testing/documents.zig");
     _ = @import("testing/faults.zig");
     _ = @import("testing/fuzz.zig");
+    _ = @import("testing/layout.zig");
     _ = @import("testing/patches.zig");
     _ = @import("testing/write.zig");
 }

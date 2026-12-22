@@ -2,9 +2,8 @@
 //! accessors — with slices in and out instead of pointer/length pairs.
 
 const std = @import("std");
-const aegis = @import("aegis");
 const c = @import("c.zig");
-const span = @import("span.zig");
+const claims = @import("claims.zig");
 const t = c.types;
 
 /// The node's local transform as a column-major 4x4, composing TRS when no
@@ -24,15 +23,9 @@ pub fn nodeTransformWorld(node: *const t.Node) [16]f32 {
 
 /// The view's bytes: `view.data` when an extension decoded it, else
 /// `buffer.data + offset`. Null until the backing buffer is loaded, and null
-/// when the view runs past its buffer: parsing does not check that, only
-/// `validate` does, and upstream's pointer arithmetic trusts it.
+/// when the view runs past its buffer.
 pub fn bufferViewData(view: *const t.BufferView) ?[]const u8 {
-    if (view.data == null) {
-        const buffer = view.buffer orelse return null;
-        const end = aegis.int.Checked(usize).init(view.offset).add(view.size) catch return null;
-        aegis.bounded.Limit(usize).init(buffer.size).check(end.raw()) catch return null;
-    }
-    return span.of(u8, c.access.cgltf_buffer_view_data(view) orelse return null, view.size);
+    return claims.bytes(view) catch null;
 }
 
 /// The primitive's accessor for (`attribute_type`, `index`), or null.
@@ -40,17 +33,16 @@ pub fn findAccessor(prim: *const t.Primitive, attribute_type: t.AttributeType, i
     return c.access.cgltf_find_accessor(prim, attribute_type, index);
 }
 
-// The three per-element readers below guard `index` themselves. Upstream
-// checks `is_sparse` and a null view, then computes
-// `element += accessor->offset + accessor->stride * index` against nothing
-// (cgltf.h:2371, 2515, 2534), so an out-of-range index reads past the view.
-// The bulk `unpack*` entry points need no guard: upstream clamps them.
+// Every reader asks `claims` first, and calls cgltf only for an accessor
+// whose every byte is inside its view, its view inside its buffer, and
+// loaded. cgltf checks none of it where it reads, nor an element's index.
 
 /// Reads element `index` as floats into the front of `out`, converting and
 /// normalizing per the accessor; an accessor with no view reads as zeros.
 /// False when `index` is past the accessor's last element, `out` is shorter
-/// than the element's component count, or the accessor is sparse or not
-/// loaded: `unpackFloats` reads a sparse accessor.
+/// than the element's component count, or the accessor is sparse, not loaded
+/// or past its view: `unpackFloats` reads a sparse accessor, and `validate`
+/// says why one is refused.
 pub fn readFloat(accessor: *const t.Accessor, index: usize, out: []f32) bool {
     const element = elementOut(f32, accessor, index, out) orelse return false;
     return c.access.cgltf_accessor_read_float(accessor, index, element.ptr, element.len) != 0;
@@ -70,7 +62,7 @@ pub fn readUint(accessor: *const t.Accessor, index: usize, out: []u32) bool {
 
 /// Where element `index` goes, or null for one no reader may read.
 fn elementOut(comptime T: type, accessor: *const t.Accessor, index: usize, out: []T) ?[]T {
-    if (index >= accessor.count or accessor.is_sparse != 0) return null;
+    if (index >= accessor.count or accessor.is_sparse != 0 or !claims.readable(accessor)) return null;
     const components = numComponents(accessor.type);
     return if (out.len < components) null else out[0..components];
 }
@@ -79,23 +71,15 @@ fn elementOut(comptime T: type, accessor: *const t.Accessor, index: usize, out: 
 /// too, when `index` is past the last element or the accessor is none
 /// `unpackIndices` reads.
 pub fn readIndex(accessor: *const t.Accessor, index: usize) usize {
-    if (index >= accessor.count or !holdsIndices(accessor)) return 0;
+    if (index >= accessor.count or !holdsIndices(accessor) or !claims.readable(accessor)) return 0;
     return c.access.cgltf_accessor_read_index(accessor, index);
 }
 
 /// Whether the accessor is what glTF gives a primitive's indices: scalars of
 /// u8, u16 or u32 in a view, none of them sparse.
 fn holdsIndices(accessor: *const t.Accessor) bool {
-    return accessor.type == .scalar and isIndex(accessor.component_type) and
+    return accessor.type == .scalar and claims.isIndex(accessor.component_type) and
         accessor.buffer_view != null and accessor.is_sparse == 0;
-}
-
-/// Whether the component type is one glTF gives an index.
-fn isIndex(component_type: t.ComponentType) bool {
-    return switch (component_type) {
-        .r_8u, .r_16u, .r_32u => true,
-        .invalid, .r_8, .r_16, .r_32f, .max_enum => false,
-    };
 }
 
 /// Component count of a `Type` (`.vec3` -> 3).
@@ -113,15 +97,20 @@ pub fn calcSize(kind: t.Type, component_type: t.ComponentType) usize {
     return c.access.cgltf_calc_size(kind, component_type);
 }
 
-/// How many floats `unpackFloats` needs for the whole accessor.
+/// How many floats `unpackFloats` needs for the whole accessor; 0 for one it
+/// refuses for where its bytes are.
 pub fn unpackFloatsCount(accessor: *const t.Accessor) usize {
+    claims.accessor(accessor) catch return 0;
     return c.access.cgltf_accessor_unpack_floats(accessor, null, 0);
 }
 
 /// Unpacks as many whole elements as fit into `out`, converting and
-/// normalizing per the accessor; returns the written prefix (empty when the
-/// backing data is missing).
+/// normalizing per the accessor, a sparse accessor's own values in place;
+/// returns the written prefix. It is empty, whatever was written to `out`,
+/// when the accessor is not loaded or past its view, or a sparse index names
+/// no element: `validate` says which.
 pub fn unpackFloats(accessor: *const t.Accessor, out: []f32) []f32 {
+    if (!claims.readable(accessor)) return out[0..0];
     return out[0..c.access.cgltf_accessor_unpack_floats(accessor, out.ptr, out.len)];
 }
 
@@ -129,18 +118,19 @@ pub fn unpackFloats(accessor: *const t.Accessor, out: []f32) []f32 {
 /// it reads into no type.
 pub fn unpackIndicesCount(accessor: *const t.Accessor) usize {
     if (!holdsIndices(accessor)) return 0;
+    claims.accessor(accessor) catch return 0;
     return c.access.cgltf_accessor_unpack_indices(accessor, null, 8, 0);
 }
 
 /// Unpacks an index accessor's values into `out` (`T` one of
 /// u8/u16/u32/u64); returns the written prefix. It is empty for an accessor
-/// that is not scalars of u8, u16 or u32 in a view, is sparse or is not
-/// loaded, and when `T` is narrower than its component type: nothing is
-/// truncated, so pick `T` from the component type.
+/// that is not scalars of u8, u16 or u32 in a view, is sparse, is not loaded
+/// or is past its view, and when `T` is narrower than its component type:
+/// nothing is truncated, so pick `T` from the component type.
 pub fn unpackIndices(accessor: *const t.Accessor, comptime T: type, out: []T) []T {
     if (T != u8 and T != u16 and T != u32 and T != u64)
         @compileError("unpackIndices writes u8, u16, u32 or u64, not " ++ @typeName(T));
-    if (!holdsIndices(accessor)) return out[0..0];
+    if (!holdsIndices(accessor) or !claims.readable(accessor)) return out[0..0];
     return out[0..c.access.cgltf_accessor_unpack_indices(accessor, out.ptr, @sizeOf(T), out.len)];
 }
 

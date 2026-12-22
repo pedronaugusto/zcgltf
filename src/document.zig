@@ -4,6 +4,7 @@
 const std = @import("std");
 const aegis = @import("aegis");
 const c = @import("c.zig");
+const claims = @import("claims.zig");
 const span = @import("span.zig");
 const t = c.types;
 const failure_ = @import("failure.zig");
@@ -131,13 +132,38 @@ pub fn decodeUri(uri: [:0]u8) []u8 {
     return uri[0..c.document.cgltf_decode_uri(uri.ptr)];
 }
 
-/// Structural validation beyond what parsing enforces: accessor alignment,
-/// accessor bounds against buffer views, sparse indices, required
-/// attributes. A refusal of zcgltf's own names the rule and the accessor;
-/// cgltf's names neither, so its frame is cgltf's result, on the document.
+/// Structural validation beyond what parsing enforces: every view inside its
+/// buffer, every accessor and its sparse parts inside their views and
+/// aligned, sparse indices, required attributes. A
+/// refusal of zcgltf's own names the rule and the object; cgltf's names
+/// neither, so its frame is cgltf's result. What indices say is checked once
+/// the buffers are loaded.
 pub fn validate(data: *t.Data, failure: *Failure) Error!void {
+    try checkClaims(data, failure);
     try checkAlignment(data, failure);
     try check(failure, .validate, c.document.cgltf_validate(data));
+}
+
+/// Refuses what is not where the document says: `DataTooShort` for a span
+/// past what holds it, as cgltf_validate reports it without naming it.
+fn checkClaims(data: *const t.Data, failure: *Failure) Error!void {
+    for (span.of(t.BufferView, data.buffer_views, data.buffer_views_count), 0..) |*view, i| {
+        claims.bufferView(view) catch |e| return refuseClaim(failure, e, .bufferView(i));
+        if (view.has_meshopt_compression != 0)
+            claims.compressedRegion(&view.meshopt_compression) catch |e| return refuseClaim(failure, e, .bufferView(i));
+    }
+    for (span.of(t.Accessor, data.accessors, data.accessors_count), 0..) |*accessor, i| {
+        claims.accessor(accessor) catch |e| return refuseClaim(failure, e, .accessor(i));
+        claims.sparseIndices(accessor) catch |e| return refuseClaim(failure, e, .accessor(i));
+    }
+}
+
+fn refuseClaim(failure: *Failure, refusal: claims.Refusal, object: failure_.Object) Error {
+    const e: Error = switch (refusal) {
+        error.component_type_invalid, error.type_invalid, error.accessor_count_past_range, error.sparse_indices_type_invalid => error.InvalidGltf,
+        error.accessor_past_view, error.view_past_buffer, error.compressed_region_past_buffer, error.sparse_indices_past_view, error.sparse_values_past_view, error.sparse_index_past_count => error.DataTooShort,
+    };
+    return failure_.refuse(failure, .validate, claims.rule(refusal), object, e);
 }
 
 /// Refuses, as `InvalidGltf`, an accessor whose offset into its view or
@@ -147,9 +173,8 @@ pub fn validate(data: *t.Data, failure: *Failure) Error!void {
 /// cgltf_validate checks none.
 fn checkAlignment(data: *const t.Data, failure: *Failure) Error!void {
     for (span.of(t.Accessor, data.accessors, data.accessors_count), 0..) |*accessor, i| {
+        // Not 0: `checkClaims` refused an invalid component type.
         const size = c.access.cgltf_component_size(accessor.component_type);
-        // An invalid component type has no size; cgltf_validate refuses it.
-        if (size == 0) continue;
         const rule: failure_.Rule = misaligned: {
             if (accessor.offset % size != 0) break :misaligned .accessor_offset_misaligned;
             if (accessor.buffer_view) |view| {
@@ -176,7 +201,6 @@ fn checkAlignment(data: *const t.Data, failure: *Failure) Error!void {
 /// Whether `offset` into the view, and the view's into its buffer, are
 /// multiples of `size`.
 fn startsOn(size: usize, view: ?*const t.BufferView, offset: usize) bool {
-    if (size == 0) return true;
     return offset % size == 0 and (view orelse return true).offset % size == 0;
 }
 
@@ -286,14 +310,14 @@ test "a data URI claiming more than it encodes is refused before the claim is al
     const six = "{\"byteLength\":6,\"uri\":\"data:application/octet-stream;base64,emNnbHRm\"}";
     const seven = "{\"byteLength\":7,\"uri\":\"data:application/octet-stream;base64,emNnbHRm\"}";
     const huge = "{\"byteLength\":1099511627776,\"uri\":\"data:application/octet-stream;base64,emNnbHRm\"}";
-    const claims = [_]struct { buffers: []const u8, refused: ?failure_.Object }{
+    const cases = [_]struct { buffers: []const u8, refused: ?failure_.Object }{
         .{ .buffers = six, .refused = null },
         .{ .buffers = seven, .refused = .buffer(0) },
         .{ .buffers = huge, .refused = .buffer(0) },
         // The frame names the buffer that claims too much.
         .{ .buffers = six ++ "," ++ seven, .refused = .buffer(1) },
     };
-    for (claims) |claim| {
+    for (cases) |claim| {
         var failure: Failure = .{};
         const json = try std.mem.concat(std.testing.allocator, u8, &.{ "{\"asset\":{\"version\":\"2.0\"},\"buffers\":[", claim.buffers, "]}" });
         defer std.testing.allocator.free(json);
@@ -311,6 +335,38 @@ test "a data URI claiming more than it encodes is refused before the claim is al
             try loadBuffers(data, null, &failure);
             try std.testing.expectEqualStrings("zcgltf", @as([*]const u8, @ptrCast(data.buffers.?[0].data.?))[0..6]); // safe: the buffer was loaded 6 bytes long
         }
+    }
+}
+
+test "what lies past what holds it is refused, naming the object" {
+    var options = std.mem.zeroes(t.Options);
+    const Case = struct { body: []const u8, rule: failure_.Rule, object: failure_.Object, e: Error = error.DataTooShort };
+    const buffer = "\"buffers\":[{\"byteLength\":8,\"uri\":\"data:application/octet-stream;base64,AAECAwQFBgc=\"}]";
+    // The second view is the last four bytes, 4 to 7; as bytes they name no
+    // element of an accessor of four.
+    const views = ",\"bufferViews\":[{\"buffer\":0,\"byteLength\":8},{\"buffer\":0,\"byteOffset\":4,\"byteLength\":4}],";
+    const float = "\"accessors\":[{\"componentType\":5126,\"type\":\"SCALAR\",\"count\":";
+    const cases = [_]Case{
+        .{ .body = buffer ++ ",\"bufferViews\":[{\"buffer\":0,\"byteLength\":8},{\"buffer\":0,\"byteOffset\":4,\"byteLength\":5}]", .rule = .view_past_buffer, .object = .bufferView(1) },
+        .{ .body = buffer ++ ",\"bufferViews\":[{\"buffer\":0,\"byteLength\":8,\"extensions\":{\"EXT_meshopt_compression\":{\"buffer\":0,\"byteOffset\":4,\"byteLength\":5,\"byteStride\":4,\"count\":2,\"mode\":\"ATTRIBUTES\"}}}]", .rule = .compressed_region_past_buffer, .object = .bufferView(0) },
+        .{ .body = buffer ++ views ++ float ++ "2,\"bufferView\":0},{\"componentType\":5126,\"type\":\"SCALAR\",\"count\":2,\"bufferView\":1}]", .rule = .accessor_past_view, .object = .accessor(1) },
+        .{ .body = buffer ++ views ++ float ++ "4,\"sparse\":{\"count\":5,\"indices\":{\"bufferView\":1,\"componentType\":5121},\"values\":{\"bufferView\":0}}}]", .rule = .sparse_indices_past_view, .object = .accessor(0) },
+        .{ .body = buffer ++ views ++ float ++ "4,\"sparse\":{\"count\":3,\"indices\":{\"bufferView\":0,\"componentType\":5121},\"values\":{\"bufferView\":0}}}]", .rule = .sparse_values_past_view, .object = .accessor(0) },
+        .{ .body = buffer ++ views ++ float ++ "4,\"sparse\":{\"count\":1,\"indices\":{\"bufferView\":1,\"componentType\":5121},\"values\":{\"bufferView\":0}}}]", .rule = .sparse_index_past_count, .object = .accessor(0) },
+        .{ .body = buffer ++ views ++ float ++ "4,\"sparse\":{\"count\":1,\"indices\":{\"bufferView\":0,\"componentType\":5126},\"values\":{\"bufferView\":0}}}]", .rule = .sparse_indices_type_invalid, .object = .accessor(0), .e = error.InvalidGltf },
+        .{ .body = "\"accessors\":[{\"componentType\":5124,\"type\":\"SCALAR\",\"count\":1}]", .rule = .component_type_invalid, .object = .accessor(0), .e = error.InvalidGltf },
+        .{ .body = "\"accessors\":[{\"componentType\":5126,\"type\":\"VEC5\",\"count\":1}]", .rule = .type_invalid, .object = .accessor(0), .e = error.InvalidGltf },
+        .{ .body = "\"accessors\":[{\"componentType\":5126,\"type\":\"MAT4\",\"count\":9223372036854775807}]", .rule = .accessor_count_past_range, .object = .accessor(0), .e = error.InvalidGltf },
+    };
+    for (cases) |case| {
+        var failure: Failure = .{};
+        const json = try std.mem.concat(std.testing.allocator, u8, &.{ "{\"asset\":{\"version\":\"2.0\"},", case.body, "}" });
+        defer std.testing.allocator.free(json);
+        const parsed = try parse(&options, .init(json), &failure);
+        defer parsed.deinit();
+        try loadBuffers(parsed.data, null, &failure);
+        try std.testing.expectError(case.e, validate(parsed.data, &failure));
+        try std.testing.expectEqualSlices(failure_.Frame, &.{.{ .call = .validate, .rule = case.rule, .object = case.object }}, failure.frames());
     }
 }
 
@@ -369,11 +425,10 @@ test "a vertex attribute whose elements are not 4-byte aligned is refused" {
 test "a refusal of cgltf_validate's own has its frame" {
     var options = std.mem.zeroes(t.Options);
     var failure: Failure = .{};
-    // Four floats read from an eight-byte view: aligned, and past the view's
-    // end, which cgltf_validate reports as too short.
-    const parsed = try parse(&options, .init("{\"asset\":{\"version\":\"2.0\"},\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":4,\"type\":\"SCALAR\"}],\"bufferViews\":[{\"buffer\":0,\"byteLength\":8}],\"buffers\":[{\"byteLength\":8}]}"), &failure);
+    // A primitive with no attribute, which only cgltf_validate looks for.
+    const parsed = try parse(&options, .init("{\"asset\":{\"version\":\"2.0\"},\"meshes\":[{\"primitives\":[{\"attributes\":{}}]}]}"), &failure);
     defer parsed.deinit();
     const data = parsed.data;
-    try std.testing.expectError(error.DataTooShort, validate(data, &failure));
-    try std.testing.expectEqualSlices(failure_.Frame, &.{.{ .call = .validate, .rule = .data_too_short }}, failure.frames());
+    try std.testing.expectError(error.InvalidGltf, validate(data, &failure));
+    try std.testing.expectEqualSlices(failure_.Frame, &.{.{ .call = .validate, .rule = .invalid_gltf }}, failure.frames());
 }

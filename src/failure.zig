@@ -53,6 +53,34 @@ pub const Rule = enum {
     sparse_indices_misaligned,
     /// §5.4: the same for its values and the accessor's component size.
     sparse_values_misaligned,
+    /// An accessor has a component type glTF does not define; `object` is the
+    /// accessor.
+    component_type_invalid,
+    /// An accessor has a type glTF does not define; `object` is the accessor.
+    type_invalid,
+    /// An accessor has more components than a `usize` counts; `object` is the
+    /// accessor.
+    accessor_count_past_range,
+    /// §3.6.2.4: an accessor's elements end past its view; `object` is the
+    /// accessor.
+    accessor_past_view,
+    /// A view ends past its buffer; `object` is the view.
+    view_past_buffer,
+    /// A view's `EXT_meshopt_compression` region ends past its buffer;
+    /// `object` is the view.
+    compressed_region_past_buffer,
+    /// A sparse accessor's indices are not u8, u16 or u32; `object` is the
+    /// accessor.
+    sparse_indices_type_invalid,
+    /// A sparse accessor's indices end past their view; `object` is the
+    /// accessor.
+    sparse_indices_past_view,
+    /// A sparse accessor's values end past their view; `object` is the
+    /// accessor.
+    sparse_values_past_view,
+    /// A sparse index names no element of its accessor; `object` is the
+    /// accessor.
+    sparse_index_past_count,
     /// The document holds a float that is infinite or not a number, which
     /// JSON cannot write.
     number_not_finite,
@@ -70,14 +98,15 @@ pub const Rule = enum {
 
 /// The object a rule names: its kind and its index in the document's array
 /// of that kind, or `none` for a rule on the call as a whole. Built only
-/// through `none`, `accessor` and `buffer`; the fields are read, not set.
+/// through `none` and the function of each kind; the fields are read, not
+/// set.
 pub const Object = struct {
     pub const aegis_public_frame = true;
     kind: Kind = .none,
     /// Meaningful only when `kind` is not `none`, and 0 when it is.
     index: u64 = 0,
 
-    pub const Kind = enum { none, accessor, buffer };
+    pub const Kind = enum { none, accessor, buffer, buffer_view };
 
     pub const none: Object = .{};
 
@@ -87,6 +116,10 @@ pub const Object = struct {
 
     pub fn buffer(index: usize) Object {
         return .{ .kind = .buffer, .index = index };
+    }
+
+    pub fn bufferView(index: usize) Object {
+        return .{ .kind = .buffer_view, .index = index };
     }
 };
 

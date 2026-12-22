@@ -65,6 +65,8 @@ fn exercise(gpa: std.mem.Allocator, options: *const zcgltf.Options, data: *zcglt
         _ = zcgltf.readUint(accessor, 0, &unsigned);
         _ = zcgltf.readIndex(accessor, 0);
         _ = zcgltf.unpackFloats(accessor, &whole);
+        // The first element alone, into a slice with room for no more.
+        _ = zcgltf.unpackFloats(accessor, element[0..zcgltf.numComponents(accessor.type)]);
         _ = zcgltf.unpackIndices(accessor, u32, &indices);
         _ = try zcgltf.indexOf(data, accessor);
     }
