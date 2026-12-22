@@ -1,0 +1,47 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Pedro Augusto <16762743+pedronaugusto@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 20:56:44 +0000
+Subject: [PATCH] write unpacked indices of every size asked for
+
+cgltf_accessor_unpack_indices writes 2-byte and 4-byte indices, and 1-byte
+ones only when they are packed (cgltf.h:2670-2688). For 8-byte indices, and
+for 1-byte ones from a view with a stride, it wrote nothing and returned the
+count as if it had. Both are now written, and a size it does not know returns
+0.
+---
+ cgltf.h | 14 +++++++++++++-
+ 1 file changed, 13 insertions(+), 1 deletion(-)
+
+diff --git a/cgltf.h b/cgltf.h
+index 2efa504..217592d 100644
+--- a/cgltf.h
++++ b/cgltf.h
+@@ -2698,6 +2698,12 @@ cgltf_size cgltf_accessor_unpack_indices(const cgltf_accessor* accessor, void* o
+ 	// The component size of the output array is larger than the component size of the index data, so index data will be padded.
+ 	switch (out_component_size)
+ 	{
++	case 1:
++		for (cgltf_size index = 0; index < index_count; index++, element += accessor->stride)
++		{
++			((uint8_t*)out)[index] = (uint8_t)cgltf_component_read_index(element, accessor->component_type);
++		}
++		break;
+ 	case 2:
+ 		for (cgltf_size index = 0; index < index_count; index++, element += accessor->stride)
+ 		{
+@@ -2710,8 +2716,14 @@ cgltf_size cgltf_accessor_unpack_indices(const cgltf_accessor* accessor, void* o
+ 			((uint32_t*)out)[index] = (uint32_t)cgltf_component_read_index(element, accessor->component_type);
+ 		}
+ 		break;
+-	default:
++	case 8:
++		for (cgltf_size index = 0; index < index_count; index++, element += accessor->stride)
++		{
++			((uint64_t*)out)[index] = (uint64_t)cgltf_component_read_index(element, accessor->component_type);
++		}
+ 		break;
++	default:
++		return 0;
+ 	}
+ 
+ 	return index_count;

@@ -111,3 +111,20 @@ test "validate reads a decoded view's indices from the view's own bytes" {
     defer view.data = null;
     try std.testing.expectEqual(zcgltf.Result.success, c.document.cgltf_validate(document.data));
 }
+
+test "indices are unpacked into every size, from a view with a stride too" {
+    const document = try parsed(
+        \\"accessors":[{"bufferView":0,"componentType":5121,"count":3,"type":"SCALAR"}],
+        \\"bufferViews":[{"buffer":0,"byteLength":9,"byteStride":4}],"buffers":[{"byteLength":9}]
+    );
+    defer document.deinit();
+    lend(document.data, &.{ 7, 0, 0, 0, 8, 0, 0, 0, 9 });
+    const accessor = &document.data.accessors.?[0];
+    inline for (.{ u8, u16, u32, u64 }) |T| {
+        var out: [3]T = @splat(0);
+        try std.testing.expectEqual(@as(usize, 3), c.access.cgltf_accessor_unpack_indices(accessor, &out, @sizeOf(T), 3));
+        try std.testing.expectEqualSlices(T, &.{ 7, 8, 9 }, &out);
+    }
+    var none: [3]u32 = undefined;
+    try std.testing.expectEqual(@as(usize, 0), c.access.cgltf_accessor_unpack_indices(accessor, &none, 3, 3));
+}

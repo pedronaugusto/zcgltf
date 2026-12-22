@@ -43,7 +43,8 @@ pub extern fn cgltf_accessor_unpack_floats(accessor: *const t.Accessor, out: ?[*
 
 /// Unpacks `index_count` single-component values into `out` as integers of
 /// `out_component_size` bytes (1, 2, 4 or 8); with `out == null` returns
-/// the count needed. Values that overflow the output width are truncated.
+/// the count needed. Returns 0 when the accessor's components are wider than
+/// that: nothing is truncated.
 pub extern fn cgltf_accessor_unpack_indices(accessor: *const t.Accessor, out: ?*anyopaque, out_component_size: t.Size, index_count: t.Size) t.Size;
 
 /// Superseded upstream by `Extras.data`: copies the extras JSON span
