@@ -132,12 +132,12 @@ pub fn decodeUri(uri: [:0]u8) []u8 {
     return uri[0..c.document.cgltf_decode_uri(uri.ptr)];
 }
 
-/// Structural validation beyond what parsing enforces: every view inside its
-/// buffer, every accessor and its sparse parts inside their views and
-/// aligned, sparse indices, required attributes, no node its own ancestor. A
-/// refusal of zcgltf's own names the rule and the object; cgltf's names
-/// neither, so its frame is cgltf's result. What indices say is checked once
-/// the buffers are loaded.
+/// Every view inside its buffer, every accessor and its sparse parts inside
+/// their views and aligned, required attributes, no node its own ancestor.
+/// zcgltf's own refusals name the rule and the object, cgltf's neither. What
+/// indices say is checked once the buffers are loaded. Sparse indices that do
+/// not strictly increase (glTF 2.0.1 §5.2.2) are not refused: a reader takes
+/// the last value given for an element.
 pub fn validate(data: *t.Data, failure: *Failure) Error!void {
     try checkClaims(data, failure);
     try checkAlignment(data, failure);
