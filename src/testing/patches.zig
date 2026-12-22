@@ -219,3 +219,15 @@ test "an offset and a count past an int are written whole" {
         "\"byteOffset\": 6442450944", "\"byteOffset\": 8589934592",
     });
 }
+
+test "the asset's minVersion comes back from what is written" {
+    var options = std.mem.zeroes(zcgltf.Options);
+    var failure: zcgltf.Failure = .{};
+    const document = try zcgltf.parse(&options, .init("{\"asset\":{\"version\":\"2.1\",\"minVersion\":\"2.0\"}}"), &failure);
+    defer document.deinit();
+    const text = try written(document.data);
+    defer std.testing.allocator.free(text);
+    const again = try zcgltf.parse(&options, .init(text[0 .. text.len - 1]), &failure);
+    defer again.deinit();
+    try std.testing.expectEqualStrings("2.0", std.mem.span(again.data.asset.min_version orelse return error.Lost));
+}

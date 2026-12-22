@@ -1,0 +1,25 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Pedro Augusto <16762743+pedronaugusto@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 20:56:48 +0000
+Subject: [PATCH] write the asset's minVersion under its name
+
+The property is minVersion (glTF 2.0.1 5.9.4). cgltf_write named it
+min_version (cgltf_write.h:467), which every reader, cgltf's own included,
+passes over.
+---
+ cgltf_write.h | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/cgltf_write.h b/cgltf_write.h
+index d27929a..df38927 100644
+--- a/cgltf_write.h
++++ b/cgltf_write.h
+@@ -464,7 +464,7 @@ static void cgltf_write_asset(cgltf_write_context* context, const cgltf_asset* a
+ 	cgltf_write_strprop(context, "copyright", asset->copyright);
+ 	cgltf_write_strprop(context, "generator", asset->generator);
+ 	cgltf_write_strprop(context, "version", asset->version);
+-	cgltf_write_strprop(context, "min_version", asset->min_version);
++	cgltf_write_strprop(context, "minVersion", asset->min_version);
+ 	cgltf_write_extras(context, &asset->extras);
+ 	cgltf_write_line(context, "}");
+ }
