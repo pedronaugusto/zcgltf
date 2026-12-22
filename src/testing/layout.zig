@@ -182,7 +182,7 @@ const Drawn = struct {
         drawn.views[0] = view(s, wild, .view_offset, .view_len, stride);
         drawn.views[1] = view(s, wild, .indices_view_offset, .indices_view_len, 0);
         drawn.views[2] = view(s, wild, .values_view_offset, .values_view_len, 0);
-        drawn.sparse = if (gen.boolean(s)) .{
+        drawn.sparse = if (gen.weighted(s, &.{ 1, 2 }) == 1) .{
             // §5.2.1: at least one.
             .count = number(s, wild, .sparse_count, 1, 4),
             .indices = gen.oneOf(s, Component, &.{ .u8, .u16, .u32 }),
@@ -430,7 +430,9 @@ fn expectFloat(expected: f32, actual: f32) !void {
 }
 
 test "an accessor of any layout is read as the model reads it, or refused" {
-    try shakedown.check(std.testing.allocator, {}, readsWhatTheModelHolds, .{});
+    // A fault takes three or four of a case's numbers to be just so, and a
+    // case is short: enough of them that every seed meets it.
+    try shakedown.check(std.testing.allocator, {}, readsWhatTheModelHolds, .{ .cases = 4096 });
 }
 
 /// Every enumerator a document's integers reach, drawn from any integer.
