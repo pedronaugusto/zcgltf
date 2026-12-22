@@ -1,0 +1,115 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Pedro Augusto <16762743+pedronaugusto@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 20:56:45 +0000
+Subject: [PATCH] decode a string's escapes without reading past its end
+
+cgltf_decode_string took every escape for whole, which only a string that
+came out of the parser is: after a last backslash it read on past the
+terminator, and \\u with fewer than four digits did too. What is no escape
+now stays as it stands. A surrogate pair, which names one character, was
+written as two sequences of three bytes that are not UTF-8; it is now
+written as the character, and half a pair as U+FFFD.
+---
+ cgltf.h | 59 +++++++++++++++++++++++++++++++++++++++++++++++++++------
+ 1 file changed, 53 insertions(+), 6 deletions(-)
+
+diff --git a/cgltf.h b/cgltf.h
+index 4cfba0a..e48cc68 100644
+--- a/cgltf.h
++++ b/cgltf.h
+@@ -1373,6 +1373,22 @@ static int cgltf_unhex(char ch)
+ 		-1;
+ }
+ 
++/* The value of four hexadecimal digits, or -1 where they do not stand. */
++static int cgltf_unhex4(const char* string)
++{
++	int value = 0;
++	for (int i = 0; i < 4; ++i)
++	{
++		int digit = cgltf_unhex(string[i]);
++		if (digit < 0)
++		{
++			return -1;
++		}
++		value = (value << 4) + digit;
++	}
++	return value;
++}
++
+ cgltf_size cgltf_decode_string(char* string)
+ {
+ 	char* read = string + strcspn(string, "\\");
+@@ -1395,7 +1411,7 @@ cgltf_size cgltf_decode_string(char* string)
+ 			break;
+ 		}
+ 
+-		// jsmn already checked that all escape sequences are valid
++		// jsmn checked the escape sequences of a string it parsed; in any other, what is no escape stays as it stands
+ 		switch (*read++)
+ 		{
+ 		case '\"': *write++ = '\"'; break;
+@@ -1408,11 +1424,28 @@ cgltf_size cgltf_decode_string(char* string)
+ 		case 't':  *write++ = '\t'; break;
+ 		case 'u':
+ 		{
+-			// UCS-2 codepoint \uXXXX to UTF-8
+-			int character = 0;
+-			for (cgltf_size i = 0; i < 4; ++i)
++			// UTF-16 code unit \uXXXX, or two for a character past the first 65536, to UTF-8
++			int character = cgltf_unhex4(read);
++			if (character < 0)
+ 			{
+-				character = (character << 4) + cgltf_unhex(*read++);
++				*write++ = '\\';
++				*write++ = 'u';
++				break;
++			}
++			read += 4;
++
++			if (character >= 0xD800 && character <= 0xDBFF && read[0] == '\\' && read[1] == 'u')
++			{
++				int low = cgltf_unhex4(read + 2);
++				if (low >= 0xDC00 && low <= 0xDFFF)
++				{
++					character = 0x10000 + ((character - 0xD800) << 10) + (low - 0xDC00);
++					read += 6;
++				}
++			}
++			if (character >= 0xD800 && character <= 0xDFFF)
++			{
++				character = 0xFFFD;
+ 			}
+ 
+ 			if (character <= 0x7F)
+@@ -1424,15 +1457,29 @@ cgltf_size cgltf_decode_string(char* string)
+ 				*write++ = 0xC0 | ((character >> 6) & 0xFF);
+ 				*write++ = 0x80 | (character & 0x3F);
+ 			}
+-			else
++			else if (character <= 0xFFFF)
+ 			{
+ 				*write++ = 0xE0 | ((character >> 12) & 0xFF);
+ 				*write++ = 0x80 | ((character >> 6) & 0x3F);
+ 				*write++ = 0x80 | (character & 0x3F);
+ 			}
++			else
++			{
++				*write++ = 0xF0 | ((character >> 18) & 0xFF);
++				*write++ = 0x80 | ((character >> 12) & 0x3F);
++				*write++ = 0x80 | ((character >> 6) & 0x3F);
++				*write++ = 0x80 | (character & 0x3F);
++			}
+ 			break;
+ 		}
++		case 0:
++			// A last backslash: the terminator is read again below.
++			*write++ = '\\';
++			--read;
++			break;
+ 		default:
++			*write++ = '\\';
++			*write++ = read[-1];
+ 			break;
+ 		}
+ 

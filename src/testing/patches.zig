@@ -144,3 +144,28 @@ test "a normalized signed component is never below -1" {
         try std.testing.expectEqualSlices(f32, &.{ -1, -1, 1 }, &out);
     }
 }
+
+test "a string's escapes are decoded within it, a surrogate pair to its one character" {
+    const cases = [_]struct { in: [:0]const u8, out: []const u8 }{
+        .{ .in = "\\\"\\\\\\/\\b\\f\\n\\r\\t", .out = "\"\\/\x08\x0c\n\r\t" },
+        .{ .in = "\\u00e9 \\u20AC", .out = "\u{e9} \u{20ac}" },
+        .{ .in = "\\ud83d\\uDE00!", .out = "\u{1F600}!" },
+        // Half a pair is no character.
+        .{ .in = "\\ud83d", .out = "\u{FFFD}" },
+        .{ .in = "\\ude00\\ud83dx", .out = "\u{FFFD}\u{FFFD}x" },
+        .{ .in = "\\ud83d\\u0041", .out = "\u{FFFD}A" },
+        // What is no escape stays.
+        .{ .in = "end\\", .out = "end\\" },
+        .{ .in = "\\u12", .out = "\\u12" },
+        .{ .in = "\\q\\u12zz", .out = "\\q\\u12zz" },
+    };
+    for (cases) |case| {
+        // The text, its terminator, and a guard no decoding may reach.
+        var buffer: [48]u8 = @splat('G');
+        @memcpy(buffer[0 .. case.in.len + 1], case.in[0 .. case.in.len + 1]);
+        const len = c.document.cgltf_decode_string(buffer[0..case.in.len :0]);
+        try std.testing.expectEqualStrings(case.out, buffer[0..len]);
+        try std.testing.expectEqual(@as(u8, 0), buffer[len]);
+        for (buffer[case.in.len + 1 ..]) |guard| try std.testing.expectEqual(@as(u8, 'G'), guard);
+    }
+}

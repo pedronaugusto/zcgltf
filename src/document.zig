@@ -119,7 +119,8 @@ fn base64Capacity(len: usize) aegis.bounded.Limit(usize) {
 }
 
 /// Decodes JSON escape sequences in place and returns the decoded prefix
-/// (never longer than the input).
+/// (never longer than the input). A surrogate pair decodes to its one
+/// character and half a pair to U+FFFD; what is no escape stays as it stands.
 pub fn decodeString(string: [:0]u8) []u8 {
     return string[0..c.document.cgltf_decode_string(string.ptr)];
 }
