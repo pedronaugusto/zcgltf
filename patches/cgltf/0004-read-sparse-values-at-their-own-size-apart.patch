@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Pedro Augusto <16762743+pedronaugusto@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 20:56:44 +0000
+Subject: [PATCH] read sparse values at their own size apart
+
+glTF 2.0.1 5.4: sparse values "are tightly packed". cgltf steps them by the
+base accessor's stride (cgltf.h:2436), which is its view's when that view
+interleaves, so every value after the first is read from the wrong place and
+the last ones from past the values' view.
+---
+ cgltf.h | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/cgltf.h b/cgltf.h
+index a2f71cf..8edd526 100644
+--- a/cgltf.h
++++ b/cgltf.h
+@@ -2438,7 +2438,8 @@ cgltf_size cgltf_accessor_unpack_floats(const cgltf_accessor* accessor, cgltf_fl
+ 		reader_head += sparse->values_byte_offset;
+ 
+ 		cgltf_size index_stride = cgltf_component_size(sparse->indices_component_type);
+-		for (cgltf_size reader_index = 0; reader_index < sparse->count; reader_index++, index_data += index_stride, reader_head += accessor->stride)
++		cgltf_size value_stride = cgltf_calc_size(accessor->type, accessor->component_type);
++		for (cgltf_size reader_index = 0; reader_index < sparse->count; reader_index++, index_data += index_stride, reader_head += value_stride)
+ 		{
+ 			size_t writer_index = cgltf_component_read_index(index_data, sparse->indices_component_type);
+ 

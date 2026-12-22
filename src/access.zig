@@ -197,3 +197,22 @@ test nodeTransformLocal {
     try std.testing.expectEqual(@as(f32, 1), local[15]);
     try std.testing.expectEqualSlices(f32, &local, &world);
 }
+
+test "a sparse accessor unpacks its base with its own values in place" {
+    var options = std.mem.zeroes(t.Options);
+    var failure: document.Failure = .{};
+    // Bytes 0 to 7, read as four u8 elements two bytes apart (0, 2, 4, 6);
+    // the values at bytes 5 and 6 go to elements 1 and 3.
+    const parsed = try document.parse(&options, .init(
+        \\{"asset":{"version":"2.0"},"accessors":[{"bufferView":0,"componentType":5121,"count":4,"type":"SCALAR",
+        \\"sparse":{"count":2,"indices":{"bufferView":1,"componentType":5121},"values":{"bufferView":2}}}],
+        \\"bufferViews":[{"buffer":0,"byteLength":8,"byteStride":2},{"buffer":0,"byteOffset":8,"byteLength":2},
+        \\{"buffer":0,"byteOffset":5,"byteLength":2}],
+        \\"buffers":[{"byteLength":10,"uri":"data:application/octet-stream;base64,AAECAwQFBgcBAw=="}]}
+    ), &failure);
+    defer parsed.deinit();
+    try document.loadBuffers(parsed.data, null, &failure);
+    try document.validate(parsed.data, &failure);
+    var out: [4]f32 = undefined;
+    try std.testing.expectEqualSlices(f32, &.{ 0, 5, 4, 6 }, unpackFloats(&parsed.data.accessors.?[0], &out));
+}

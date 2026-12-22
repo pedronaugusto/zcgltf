@@ -50,3 +50,19 @@ test "a sparse value past the caller's slice is left out, and one past the acces
     try std.testing.expectEqual(@as(usize, 0), c.access.cgltf_accessor_unpack_floats(accessor, &out, 4));
     try std.testing.expectEqualSlices(f32, &.{ -7, -7 }, out[4..]);
 }
+
+test "sparse values are read tightly packed, whatever the base view's stride" {
+    const document = try parsed(
+        \\"accessors":[{"bufferView":0,"componentType":5121,"count":2,"type":"SCALAR","sparse":{"count":2,
+        \\"indices":{"bufferView":1,"componentType":5121},"values":{"bufferView":2}}}],
+        \\"bufferViews":[{"buffer":0,"byteLength":5,"byteStride":4},{"buffer":0,"byteOffset":5,"byteLength":2},{"buffer":0,"byteOffset":7,"byteLength":2}],
+        \\"buffers":[{"byteLength":9}]
+    );
+    defer document.deinit();
+    // The base, the indices 0 and 1, the values 8 and 9, and past the
+    // buffer what a step of 4 would read.
+    lend(document.data, &.{ 1, 0, 0, 0, 1, 0, 1, 8, 9, 0, 0, 77 });
+    var out: [2]f32 = undefined;
+    try std.testing.expectEqual(@as(usize, 2), c.access.cgltf_accessor_unpack_floats(&document.data.accessors.?[0], &out, 2));
+    try std.testing.expectEqualSlices(f32, &.{ 8, 9 }, &out);
+}
