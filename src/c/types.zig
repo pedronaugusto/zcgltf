@@ -309,7 +309,8 @@ pub const Image = extern struct {
 };
 
 /// GL filter constants, carried verbatim (NEAREST = 9728, ...); `undefined`
-/// means the sampler omitted the field.
+/// means the sampler omitted the field. cgltf keeps whatever integer the
+/// document states, so a value may have no name.
 pub const FilterType = enum(c_uint) {
     pub const upstream_prefix = "cgltf_filter_type_";
     undefined = 0,
@@ -319,14 +320,17 @@ pub const FilterType = enum(c_uint) {
     linear_mipmap_nearest = 9985,
     nearest_mipmap_linear = 9986,
     linear_mipmap_linear = 9987,
+    _,
 };
 
-/// GL wrap constants, carried verbatim (REPEAT = 10497, ...).
+/// GL wrap constants, carried verbatim (REPEAT = 10497, ...). cgltf keeps
+/// whatever integer the document states, so a value may have no name.
 pub const WrapMode = enum(c_uint) {
     pub const upstream_prefix = "cgltf_wrap_mode_";
     clamp_to_edge = 33071,
     mirrored_repeat = 33648,
     repeat = 10497,
+    _,
 };
 
 pub const Sampler = extern struct {

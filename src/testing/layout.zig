@@ -432,3 +432,35 @@ fn expectFloat(expected: f32, actual: f32) !void {
 test "an accessor of any layout is read as the model reads it, or refused" {
     try shakedown.check(std.testing.allocator, {}, readsWhatTheModelHolds, .{});
 }
+
+/// Every enumerator a document's integers reach, drawn from any integer.
+fn holdsItsType(_: void, case: *shakedown.Case) !void {
+    var values: [4]i32 = undefined;
+    for (&values) |*value| value.* = if (gen.boolean(case.source)) gen.oneOf(case.source, i32, &.{ 0, 9728, 9729, 9984, 9987, 10497, 33071, 33648 }) else gen.int(case.source, i32);
+    var text: [256]u8 = undefined;
+    const json = try std.mem.print(&text, "{{\"asset\":{{\"version\":\"2.0\"}},\"samplers\":[{{\"magFilter\":{d},\"minFilter\":{d},\"wrapS\":{d},\"wrapT\":{d}}}]}}", .{ values[0], values[1], values[2], values[3] });
+    case.note("{s}", .{json});
+    var options = std.mem.zeroes(zcgltf.Options);
+    var failure: zcgltf.Failure = .{};
+    const parsed = try zcgltf.parse(&options, .init(json), &failure);
+    defer parsed.deinit();
+    const sampler = &parsed.data.samplers.?[0];
+    try expectHeld(zcgltf.FilterType, &sampler.mag_filter, values[0]);
+    try expectHeld(zcgltf.FilterType, &sampler.min_filter, values[1]);
+    try expectHeld(zcgltf.WrapMode, &sampler.wrap_s, values[2]);
+    try expectHeld(zcgltf.WrapMode, &sampler.wrap_t, values[3]);
+}
+
+/// The integer is one `E` names, or `E` is open and holds any.
+fn expectHeld(comptime E: type, at: *const E, stated: i32) !void {
+    const raw = std.mem.bytesToValue(c_uint, std.mem.asBytes(at));
+    try std.testing.expectEqual(@as(c_uint, @bitCast(stated)), raw); // safe: C's int as the unsigned integer the enum is stored in
+    const info = @typeInfo(E).@"enum";
+    if (info.mode == .nonexhaustive) return;
+    inline for (info.field_values) |value| if (raw == value) return;
+    return error.NamesNoValue;
+}
+
+test "a sampler holds whatever integer its document states" {
+    try shakedown.check(std.testing.allocator, {}, holdsItsType, .{});
+}
