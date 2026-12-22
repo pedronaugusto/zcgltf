@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Pedro Augusto <16762743+pedronaugusto@users.noreply.github.com>
 Date: Mon, 21 Dec 2026 22:15:24 +0000
-Subject: [PATCH 2/2] read every multi-byte component through memcpy.
+Subject: [PATCH] read every multi-byte component through memcpy.
 
 cgltf read buffer components through typed pointers: cgltf_calc_index_bound
 (cgltf.h:1566, 1574), which cgltf_validate calls, and the component readers

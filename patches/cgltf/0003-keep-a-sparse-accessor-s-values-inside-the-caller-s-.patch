@@ -1,0 +1,48 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Pedro Augusto <16762743+pedronaugusto@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 20:56:44 +0000
+Subject: [PATCH] keep a sparse accessor's values inside the caller's slice
+
+cgltf_accessor_unpack_floats writes a sparse accessor's values at
+out + index * components with no look at the index (cgltf.h:2436-2445): a
+document's index past the accessor's count, or any index past what the
+caller gave room for, writes past the caller's memory with the document's
+bytes. An index past the count now refuses the read, and one past the room
+is left out, as the pass over the base accessor leaves it out. The number of
+elements comes from the count and the room, not from count * components,
+which wraps.
+---
+ cgltf.h | 12 +++++++++++-
+ 1 file changed, 11 insertions(+), 1 deletion(-)
+
+diff --git a/cgltf.h b/cgltf.h
+index 5c71c57..a2f71cf 100644
+--- a/cgltf.h
++++ b/cgltf.h
+@@ -2386,8 +2386,8 @@ cgltf_size cgltf_accessor_unpack_floats(const cgltf_accessor* accessor, cgltf_fl
+ 		return available_floats;
+ 	}
+ 
+-	float_count = available_floats < float_count ? available_floats : float_count;
+ 	cgltf_size element_count = float_count / floats_per_element;
++	element_count = accessor->count < element_count ? accessor->count : element_count;
+ 
+ 	// First pass: convert each element in the base accessor.
+ 	if (accessor->buffer_view == NULL)
+@@ -2441,6 +2441,16 @@ cgltf_size cgltf_accessor_unpack_floats(const cgltf_accessor* accessor, cgltf_fl
+ 		for (cgltf_size reader_index = 0; reader_index < sparse->count; reader_index++, index_data += index_stride, reader_head += accessor->stride)
+ 		{
+ 			size_t writer_index = cgltf_component_read_index(index_data, sparse->indices_component_type);
++
++			if (writer_index >= accessor->count)
++			{
++				return 0;
++			}
++			if (writer_index >= element_count)
++			{
++				continue;
++			}
++
+ 			float* writer_head = out + writer_index * floats_per_element;
+ 
+ 			if (!cgltf_element_read_float(reader_head, accessor->type, accessor->component_type, accessor->normalized, writer_head, floats_per_element))
