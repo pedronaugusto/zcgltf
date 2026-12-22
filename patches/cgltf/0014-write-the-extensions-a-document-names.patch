@@ -1,0 +1,169 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Pedro Augusto <16762743+pedronaugusto@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 20:56:51 +0000
+Subject: [PATCH] write the extensions a document names
+
+cgltf_write made extensionsUsed and extensionsRequired from the extensions
+it writes itself (cgltf_write.h:1519, 1526), so a name it does not know was
+lost, one that was required came out as used alone, and
+EXT_mesh_gpu_instancing, used alone, came out required. The document's own
+lists are now written as they are, and what this writer used and neither
+list names is added.
+---
+ cgltf_write.h | 89 ++++++++++++++++++++++++++++++++++++---------------
+ 1 file changed, 64 insertions(+), 25 deletions(-)
+
+diff --git a/cgltf_write.h b/cgltf_write.h
+index d56a9d9..0d5795d 100644
+--- a/cgltf_write.h
++++ b/cgltf_write.h
+@@ -1331,67 +1331,88 @@ cgltf_result cgltf_write_file(const cgltf_options* options, const char* path, co
+ 	return cgltf_result_success;
+ }
+ 
+-static void cgltf_write_extensions(cgltf_write_context* context, uint32_t extension_flags)
++static cgltf_bool cgltf_lists_extension(char** names, cgltf_size count, const char* name)
++{
++	for (cgltf_size i = 0; i < count; ++i)
++	{
++		if (strcmp(names[i], name) == 0)
++		{
++			return 1;
++		}
++	}
++	return 0;
++}
++
++/* The name of an extension this writer used, unless the document's own list, already written, holds it. */
++static void cgltf_write_flagged_extension(cgltf_write_context* context, char** written, cgltf_size written_count, const char* name)
++{
++	if (!cgltf_lists_extension(written, written_count, name))
++	{
++		cgltf_write_stritem(context, name);
++	}
++}
++
++static void cgltf_write_extensions(cgltf_write_context* context, uint32_t extension_flags, char** written, cgltf_size written_count)
+ {
+ 	if (extension_flags & CGLTF_EXTENSION_FLAG_TEXTURE_TRANSFORM) {
+-		cgltf_write_stritem(context, "KHR_texture_transform");
++		cgltf_write_flagged_extension(context, written, written_count, "KHR_texture_transform");
+ 	}
+ 	if (extension_flags & CGLTF_EXTENSION_FLAG_MATERIALS_UNLIT) {
+-		cgltf_write_stritem(context, "KHR_materials_unlit");
++		cgltf_write_flagged_extension(context, written, written_count, "KHR_materials_unlit");
+ 	}
+ 	if (extension_flags & CGLTF_EXTENSION_FLAG_SPECULAR_GLOSSINESS) {
+-		cgltf_write_stritem(context, "KHR_materials_pbrSpecularGlossiness");
++		cgltf_write_flagged_extension(context, written, written_count, "KHR_materials_pbrSpecularGlossiness");
+ 	}
+ 	if (extension_flags & CGLTF_EXTENSION_FLAG_LIGHTS_PUNCTUAL) {
+-		cgltf_write_stritem(context, "KHR_lights_punctual");
++		cgltf_write_flagged_extension(context, written, written_count, "KHR_lights_punctual");
+ 	}
+ 	if (extension_flags & CGLTF_EXTENSION_FLAG_DRACO_MESH_COMPRESSION) {
+-		cgltf_write_stritem(context, "KHR_draco_mesh_compression");
++		cgltf_write_flagged_extension(context, written, written_count, "KHR_draco_mesh_compression");
+ 	}
+ 	if (extension_flags & CGLTF_EXTENSION_FLAG_MATERIALS_CLEARCOAT) {
+-		cgltf_write_stritem(context, "KHR_materials_clearcoat");
++		cgltf_write_flagged_extension(context, written, written_count, "KHR_materials_clearcoat");
+ 	}
+ 	if (extension_flags & CGLTF_EXTENSION_FLAG_MATERIALS_IOR) {
+-		cgltf_write_stritem(context, "KHR_materials_ior");
++		cgltf_write_flagged_extension(context, written, written_count, "KHR_materials_ior");
+ 	}
+ 	if (extension_flags & CGLTF_EXTENSION_FLAG_MATERIALS_SPECULAR) {
+-		cgltf_write_stritem(context, "KHR_materials_specular");
++		cgltf_write_flagged_extension(context, written, written_count, "KHR_materials_specular");
+ 	}
+ 	if (extension_flags & CGLTF_EXTENSION_FLAG_MATERIALS_TRANSMISSION) {
+-		cgltf_write_stritem(context, "KHR_materials_transmission");
++		cgltf_write_flagged_extension(context, written, written_count, "KHR_materials_transmission");
+ 	}
+ 	if (extension_flags & CGLTF_EXTENSION_FLAG_MATERIALS_SHEEN) {
+-		cgltf_write_stritem(context, "KHR_materials_sheen");
++		cgltf_write_flagged_extension(context, written, written_count, "KHR_materials_sheen");
+ 	}
+ 	if (extension_flags & CGLTF_EXTENSION_FLAG_MATERIALS_VARIANTS) {
+-		cgltf_write_stritem(context, "KHR_materials_variants");
++		cgltf_write_flagged_extension(context, written, written_count, "KHR_materials_variants");
+ 	}
+ 	if (extension_flags & CGLTF_EXTENSION_FLAG_MATERIALS_VOLUME) {
+-		cgltf_write_stritem(context, "KHR_materials_volume");
++		cgltf_write_flagged_extension(context, written, written_count, "KHR_materials_volume");
+ 	}
+ 	if (extension_flags & CGLTF_EXTENSION_FLAG_TEXTURE_BASISU) {
+-		cgltf_write_stritem(context, "KHR_texture_basisu");
++		cgltf_write_flagged_extension(context, written, written_count, "KHR_texture_basisu");
+ 	}
+ 	if (extension_flags & CGLTF_EXTENSION_FLAG_TEXTURE_WEBP) {
+-		cgltf_write_stritem(context, "EXT_texture_webp");
++		cgltf_write_flagged_extension(context, written, written_count, "EXT_texture_webp");
+ 	}
+ 	if (extension_flags & CGLTF_EXTENSION_FLAG_MATERIALS_EMISSIVE_STRENGTH) {
+-		cgltf_write_stritem(context, "KHR_materials_emissive_strength");
++		cgltf_write_flagged_extension(context, written, written_count, "KHR_materials_emissive_strength");
+ 	}
+ 	if (extension_flags & CGLTF_EXTENSION_FLAG_MATERIALS_IRIDESCENCE) {
+-		cgltf_write_stritem(context, "KHR_materials_iridescence");
++		cgltf_write_flagged_extension(context, written, written_count, "KHR_materials_iridescence");
+ 	}
+ 	if (extension_flags & CGLTF_EXTENSION_FLAG_MATERIALS_DIFFUSE_TRANSMISSION) {
+-		cgltf_write_stritem(context, "KHR_materials_diffuse_transmission");
++		cgltf_write_flagged_extension(context, written, written_count, "KHR_materials_diffuse_transmission");
+ 	}
+ 	if (extension_flags & CGLTF_EXTENSION_FLAG_MATERIALS_ANISOTROPY) {
+-		cgltf_write_stritem(context, "KHR_materials_anisotropy");
++		cgltf_write_flagged_extension(context, written, written_count, "KHR_materials_anisotropy");
+ 	}
+ 	if (extension_flags & CGLTF_EXTENSION_FLAG_MESH_GPU_INSTANCING) {
+-		cgltf_write_stritem(context, "EXT_mesh_gpu_instancing");
++		cgltf_write_flagged_extension(context, written, written_count, "EXT_mesh_gpu_instancing");
+ 	}
+ 	if (extension_flags & CGLTF_EXTENSION_FLAG_MATERIALS_DISPERSION) {
+-		cgltf_write_stritem(context, "KHR_materials_dispersion");
++		cgltf_write_flagged_extension(context, written, written_count, "KHR_materials_dispersion");
+ 	}
+ }
+ 
+@@ -1580,17 +1601,35 @@ cgltf_size cgltf_write(const cgltf_options* options, char* buffer, cgltf_size si
+ 		cgltf_write_line(context, "}");
+ 	}
+ 
+-	if (context->extension_flags != 0)
++	if (context->extension_flags != 0 || data->extensions_used_count > 0)
+ 	{
+ 		cgltf_write_line(context, "\"extensionsUsed\": [");
+-		cgltf_write_extensions(context, context->extension_flags);
++		for (cgltf_size i = 0; i < data->extensions_used_count; ++i)
++		{
++			cgltf_write_stritem(context, data->extensions_used[i]);
++		}
++		cgltf_write_extensions(context, context->extension_flags, data->extensions_used, data->extensions_used_count);
+ 		cgltf_write_line(context, "]");
+ 	}
+ 
+-	if (context->required_extension_flags != 0)
++	// Of an extension the document lists as used, it has said too whether it is required.
++	if (cgltf_lists_extension(data->extensions_used, data->extensions_used_count, "KHR_draco_mesh_compression"))
++	{
++		context->required_extension_flags &= ~CGLTF_EXTENSION_FLAG_DRACO_MESH_COMPRESSION;
++	}
++	if (cgltf_lists_extension(data->extensions_used, data->extensions_used_count, "EXT_mesh_gpu_instancing"))
++	{
++		context->required_extension_flags &= ~CGLTF_EXTENSION_FLAG_MESH_GPU_INSTANCING;
++	}
++
++	if (context->required_extension_flags != 0 || data->extensions_required_count > 0)
+ 	{
+ 		cgltf_write_line(context, "\"extensionsRequired\": [");
+-		cgltf_write_extensions(context, context->required_extension_flags);
++		for (cgltf_size i = 0; i < data->extensions_required_count; ++i)
++		{
++			cgltf_write_stritem(context, data->extensions_required[i]);
++		}
++		cgltf_write_extensions(context, context->required_extension_flags, data->extensions_required, data->extensions_required_count);
+ 		cgltf_write_line(context, "]");
+ 	}
+ 

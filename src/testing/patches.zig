@@ -245,3 +245,27 @@ test "a string the caller set is escaped, and one the parser kept is written as 
         "\"name\": \"say \\\"hi\\\"\\u000a\\\\q \\\\\"",
     });
 }
+
+test "a document's own extension names are written, and what the writer used beside them" {
+    const document = try parsed(
+        \\"extensionsUsed":["VENDOR_new","EXT_mesh_gpu_instancing","KHR_materials_unlit"],"extensionsRequired":["VENDOR_new","KHR_materials_unlit"],
+        \\"materials":[{"extensions":{"KHR_materials_unlit":{}}},{"extensions":{"KHR_materials_ior":{"ior":1.4}}}],
+        \\"nodes":[{"mesh":0,"extensions":{"EXT_mesh_gpu_instancing":{"attributes":{"TRANSLATION":0}}}}],
+        \\"meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}],"accessors":[{"componentType":5126,"count":1,"type":"VEC3"}]
+    );
+    defer document.deinit();
+    const text = try written(document.data);
+    defer std.testing.allocator.free(text);
+    var options = std.mem.zeroes(zcgltf.Options);
+    var failure: zcgltf.Failure = .{};
+    const again = try zcgltf.parse(&options, .init(text[0 .. text.len - 1]), &failure);
+    defer again.deinit();
+    try expectNames(&.{ "VENDOR_new", "EXT_mesh_gpu_instancing", "KHR_materials_unlit", "KHR_materials_ior" }, again.data.extensions_used, again.data.extensions_used_count);
+    // Instancing was used and not required, and stays so.
+    try expectNames(&.{ "VENDOR_new", "KHR_materials_unlit" }, again.data.extensions_required, again.data.extensions_required_count);
+}
+
+fn expectNames(expected: []const []const u8, names: anytype, count: usize) !void {
+    try std.testing.expectEqual(expected.len, count);
+    for (expected, names.?[0..count]) |name, actual| try std.testing.expectEqualStrings(name, std.mem.span(actual orelse return error.Unnamed));
+}
