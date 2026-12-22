@@ -48,8 +48,9 @@ or write memory that was not its own. Each of these is in the 0.2.0 tag:
 - `loadBuffers` takes no options: it allocates and reads through the hooks
   the document was parsed with, which free what it loaded. Other options than
   the parse's would have been freed through the wrong hooks.
-- `FilterType` and `WrapMode` are open enums, so a `switch` needs an `else`
-  or a `_` prong.
+- `FilterType` and `WrapMode`, which are `zcgltf.c.types.FilterType` and
+  `zcgltf.c.types.WrapMode`, are open enums, so a `switch` on one needs an
+  `else` or a `_` prong.
 - `readUint` is false for a float accessor, which it read as zeros.
   `unpackIndices`, `unpackIndicesCount` and `readIndex` return nothing for an
   accessor that is not scalars of u8, u16 or u32 in a view.
