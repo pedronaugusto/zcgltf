@@ -51,7 +51,8 @@ pub const Decoded = struct {
 
 /// Parses an in-memory glTF or GLB (`options.type = .invalid` auto-detects).
 /// The document keeps pointers INTO the input's bytes, which must outlive it;
-/// release it with `deinit`.
+/// release it with `deinit`. JSON of 2 GiB or more is `InvalidJson`: the
+/// tokenizer counts in `int`.
 pub fn parse(options: *const t.Options, input: Input, failure: *Failure) Error!Document {
     return input.parse(Parsing{ .options = options, .failure = failure }, parseBytes);
 }

@@ -1,0 +1,29 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Pedro Augusto <16762743+pedronaugusto@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 20:56:45 +0000
+Subject: [PATCH] refuse JSON longer than the parser's positions reach
+
+jsmn keeps a token's start and end as int, and the parser takes a string's
+length as int (cgltf.h:2816), so past 2^31 - 1 bytes both turn negative and
+index the text from in front of it. Such a document is refused as
+invalid_json before it is read.
+---
+ cgltf.h | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/cgltf.h b/cgltf.h
+index e48cc68..ee67d62 100644
+--- a/cgltf.h
++++ b/cgltf.h
+@@ -6643,6 +6643,11 @@ cgltf_result cgltf_parse_json(cgltf_options* options, const uint8_t* json_chunk,
+ {
+ 	jsmn_parser parser = { 0, 0, 0 };
+ 
++	if (size > INT_MAX)
++	{
++		return cgltf_result_invalid_json;
++	}
++
+ 	if (options->json_token_count == 0)
+ 	{
+ 		int token_count = jsmn_parse(&parser, (const char*)json_chunk, size, NULL, 0);

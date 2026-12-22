@@ -169,3 +169,21 @@ test "a string's escapes are decoded within it, a surrogate pair to its one char
         for (buffer[case.in.len + 1 ..]) |guard| try std.testing.expectEqual(@as(u8, 'G'), guard);
     }
 }
+
+/// A reader of files that holds one short document and says it is 2 GiB
+/// long: jsmn stops at the terminator, so nothing past it is read either way.
+fn longFile(_: *const zcgltf.MemoryOptions, _: *const zcgltf.FileOptions, _: [*:0]const u8, size: *zcgltf.Size, data: *?*anyopaque) callconv(.c) zcgltf.Result {
+    size.* = 1 << 31;
+    data.* = @constCast(@as([:0]const u8, "{\"asset\":{\"version\":\"2.0\"}}").ptr); // cgltf only reads it, and `keepFile` frees nothing
+    return .success;
+}
+
+fn keepFile(_: *const zcgltf.MemoryOptions, _: *const zcgltf.FileOptions, _: ?*anyopaque) callconv(.c) void {}
+
+test "JSON longer than an int counts is refused" {
+    var options = std.mem.zeroes(zcgltf.Options);
+    options.file = .{ .read = longFile, .release = keepFile, .user_data = null };
+    var out: ?*zcgltf.Data = null;
+    defer c.document.cgltf_free(out);
+    try std.testing.expectEqual(zcgltf.Result.invalid_json, c.document.cgltf_parse_file(&options, "long.gltf", &out));
+}
