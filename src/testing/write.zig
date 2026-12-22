@@ -60,6 +60,17 @@ test "a document is written as the type it was parsed from, and its bin chunk is
     try std.testing.expectError(error.FileNotFound, tmp.dir.access(std.testing.io, "json", .{}));
 }
 
+test "a canceled write is canceled" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const plan = [_]shakedown.FaultIo.IoPlan.Entry{.{ .at = .{ .nth = .{ .call = .file_write_streaming, .n = 1 } }, .fault = .cancel }};
+    const fio = try shakedown.FaultIo.init(std.testing.allocator, std.testing.io, .{ .plan = &plan });
+    defer fio.deinit();
+    var failure: zcgltf.Failure = .{};
+    try std.testing.expectError(error.Canceled, writeTriangle(fio.io(), tmp.dir, &failure));
+    try std.testing.expectEqualSlices(zcgltf.Frame, &.{.{ .call = .write_file, .rule = .canceled }}, failure.frames());
+}
+
 /// The triangle as a GLB, written through `io` to `out.glb` in `dir`.
 fn writeTriangle(io: std.Io, dir: std.Io.Dir, failure: *zcgltf.Failure) !zcgltf.Reached {
     var options = std.mem.zeroes(zcgltf.Options);
@@ -154,6 +165,7 @@ const Write = struct {
             // The new file whole when the rename was done and the directory
             // sync after it failed, else the old one.
             const published = w.failure.frames()[0].rule == .published_not_durable;
+            if (injected.?.fault == .cancel and !published and err != error.Canceled) return error.CancelLost;
             if (!std.mem.eql(u8, written, if (published) w.expected else old)) return error.Torn;
             if (published) w.published_not_durable += 1;
         }

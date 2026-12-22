@@ -18,7 +18,7 @@ pub const Level = airlock.Level;
 pub const Reached = airlock.Reached;
 
 /// What `writeFile` refuses with.
-pub const WriteError = document.Error || error{TooLargeForGlb};
+pub const WriteError = document.Error || std.Io.Cancelable || error{TooLargeForGlb};
 
 /// Writes the document to `sub_path` in `dir`: `writeAlloc`'s JSON, or a GLB
 /// of it and `data.bin`; `.invalid` in `options.type` is the type it was
@@ -49,6 +49,7 @@ pub fn writeFile(
 
     var pending = airlock.create(io, dir, sub_path, .{}) catch |e| return switch (e) {
         error.FileNotFound => failure_.refuse(failure, .write_file, .file_not_found, .none, error.FileNotFound),
+        error.Canceled => canceled(failure),
         else => ioError(failure, .io_error),
     };
     // Removes the file beside the destination unless `commit` renamed it.
@@ -56,9 +57,10 @@ pub fn writeFile(
     var buffer: [4096]u8 = undefined;
     const w = pending.writer(io, &buffer);
     const wrote = if (layout) |l| writeGlb(w, l, json, bin) else w.writeAll(json);
-    wrote catch return ioError(failure, .io_error);
+    wrote catch {}; // glint-ignore: Z026 -- a failed write poisons the file, and `commit` returns what failed it
     const committed = pending.commit(io, .{ .level = level }) catch |e| return switch (e) {
         error.PublishedNotDurable => ioError(failure, .published_not_durable),
+        error.Canceled => canceled(failure),
         else => ioError(failure, .io_error),
     };
     return committed.reached;
@@ -66,6 +68,10 @@ pub fn writeFile(
 
 fn ioError(failure: *document.Failure, rule: failure_.Rule) document.Error {
     return failure_.refuse(failure, .write_file, rule, .none, error.IoError);
+}
+
+fn canceled(failure: *document.Failure) error{Canceled} {
+    return failure_.refuse(failure, .write_file, .canceled, .none, error.Canceled);
 }
 
 /// Whether the first buffer, which glTF 2.0 §3.6.1.2 lets a GLB store, has no
