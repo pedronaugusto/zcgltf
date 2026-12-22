@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Pedro Augusto <16762743+pedronaugusto@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 20:56:44 +0000
+Subject: [PATCH] report a refused allocation of a primitive's material
+ mappings
+
+cgltf_parse_json_material_mappings stored the count before it allocated the
+array and never looked at the result (cgltf.h:3228-3232). Refused, the
+mappings are written through a null pointer while they are parsed, or walked
+by cgltf_free. The count is now set once the array exists, and a refusal is
+out_of_memory, as everywhere else in the parser.
+---
+ cgltf.h | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/cgltf.h b/cgltf.h
+index d7bcddc..2efa504 100644
+--- a/cgltf.h
++++ b/cgltf.h
+@@ -3255,8 +3255,12 @@ static int cgltf_parse_json_material_mappings(cgltf_options* options, jsmntok_t
+ 				return k;
+ 			}
+ 
++			out_prim->mappings = (cgltf_material_mapping*)cgltf_calloc(options, sizeof(cgltf_material_mapping), mappings_offset);
++			if (!out_prim->mappings)
++			{
++				return CGLTF_ERROR_NOMEM;
++			}
+ 			out_prim->mappings_count = mappings_offset;
+-			out_prim->mappings = (cgltf_material_mapping*)cgltf_calloc(options, sizeof(cgltf_material_mapping), out_prim->mappings_count);
+ 
+ 			mappings_offset = 0;
+ 			i = cgltf_parse_json_material_mapping_data(options, tokens, i + 1, json_chunk, out_prim->mappings, &mappings_offset);

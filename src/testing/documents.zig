@@ -31,14 +31,22 @@ pub const triangle_glb = glb(scene("{\"byteLength\":42}"), &payload);
 
 /// Nodes with a matrix, with TRS and with children, a skin, a camera, a
 /// material with a texture, an image and a sampler, a morph target read
-/// through a sparse accessor, and an animation.
+/// through a sparse accessor, an animation, and what each extension cgltf
+/// parses adds to the document: a light, material variants and their
+/// mappings, Draco and meshopt compression and instancing, beside an
+/// extension and extras it only keeps.
 pub const everything =
     \\{"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],
-    \\"nodes":[{"mesh":0,"skin":0,"children":[1]},
+    \\"extensions":{"KHR_lights_punctual":{"lights":[{"name":"lamp","type":"spot","spot":{}}]},
+    \\"KHR_materials_variants":{"variants":[{"name":"red"},{"name":"blue"}]}},
+    \\"nodes":[{"mesh":0,"skin":0,"children":[1],"extensions":{"KHR_lights_punctual":{"light":0},
+    \\"EXT_mesh_gpu_instancing":{"attributes":{"TRANSLATION":0}},"VENDOR_kept":{"a":1}}},
     \\{"translation":[1,2,3],"rotation":[0,0,0,1],"scale":[2,2,2],"camera":0},
     \\{"matrix":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]}],
     \\"meshes":[{"primitives":[{"attributes":{"POSITION":0},"indices":1,"material":0,
-    \\"targets":[{"POSITION":2}]}],"weights":[0.5]}],
+    \\"targets":[{"POSITION":2}],"extensions":{
+    \\"KHR_materials_variants":{"mappings":[{"material":0,"variants":[0,1],"extras":{"b":2}}]},
+    \\"KHR_draco_mesh_compression":{"bufferView":2,"attributes":{"POSITION":0}}}}],"weights":[0.5]}],
     \\"materials":[{"pbrMetallicRoughness":{"baseColorTexture":{"index":0}},"alphaMode":"MASK"}],
     \\"textures":[{"source":0,"sampler":0}],"images":[{"uri":"missing.png"}],
     \\"samplers":[{"magFilter":9729,"wrapS":33071}],
@@ -51,7 +59,9 @@ pub const everything =
     \\{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","sparse":{"count":1,
     \\"indices":{"bufferView":1,"componentType":5123},"values":{"bufferView":0,"byteOffset":24}}},
     \\{"bufferView":0,"componentType":5126,"count":3,"type":"SCALAR"}],
-    \\"bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":36},{"buffer":0,"byteOffset":36,"byteLength":6}],
+    \\"bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":36},{"buffer":0,"byteOffset":36,"byteLength":6},
+    \\{"buffer":0,"byteLength":36,"byteStride":12,"extensions":{"EXT_meshopt_compression":{"buffer":0,
+    \\"byteLength":42,"byteStride":12,"count":3,"mode":"ATTRIBUTES"}}}],
 ++ "\"buffers\":[{\"byteLength\":42," ++ data_uri ++ "}]}";
 
 /// The triangle with one byte before its indices, so their view starts at
