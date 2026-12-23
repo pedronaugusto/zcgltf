@@ -34,7 +34,7 @@ pub fn unknown(data: *const t.Data) ?Object {
         for (span.of(t.AnimationSampler, animation.samplers, animation.samplers_count)) |*sampler|
             if (sampler.interpolation == .max_enum) return .animation(i);
         for (span.of(t.AnimationChannel, animation.channels, animation.channels_count)) |*channel|
-            if (isUnknown(channel.target_path) and !isPointer(channel)) return .animation(i);
+            if (channel.target_path == .max_enum or (channel.target_path == .invalid and !isPointer(channel))) return .animation(i);
     }
     return null;
 }
@@ -44,7 +44,7 @@ fn isUnknown(value: anytype) bool {
 }
 
 /// Whether the channel's target is what `KHR_animation_pointer` says, whose
-/// path, "pointer", the parser has no name for and the writer writes back.
+/// path, "pointer", the parser holds as `.invalid` and the writer writes back.
 fn isPointer(channel: *const t.AnimationChannel) bool {
     for (span.of(t.Extension, channel.extensions, channel.extensions_count)) |*extension| {
         const name = std.mem.span(extension.name orelse continue);

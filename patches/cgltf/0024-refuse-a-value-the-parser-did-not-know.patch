@@ -9,16 +9,18 @@ light or compression mode, and returned success (cgltf_write.h:375, 912,
 928). The parser took an unknown interpolation for LINEAR, an unknown alpha
 mode for OPAQUE and an unknown filter for none, so nothing could tell. Those
 three, and a buffer view's target, are now their max_enum, and cgltf_write
-returns 0 for any value it has no name for. The path "pointer" of
-KHR_animation_pointer is written back where a channel has that extension.
+returns 0 for any value it has no name for. A channel's path the
+parser does not know, or a target with none, is max_enum too; "pointer",
+of KHR_animation_pointer, stays invalid and is written back where the channel
+has that extension.
 Upstream's master 85cd62382d, read from source 2026-12-23: still there.
 ---
- cgltf.h       | 14 ++++++++-
+ cgltf.h       | 20 ++++++++++++-
  cgltf_write.h | 78 ++++++++++++++++++++++++++++++++++++++++-----------
- 2 files changed, 75 insertions(+), 17 deletions(-)
+ 2 files changed, 81 insertions(+), 17 deletions(-)
 
 diff --git a/cgltf.h b/cgltf.h
-index 344f500..50d14a0 100644
+index 344f500..0d24074 100644
 --- a/cgltf.h
 +++ b/cgltf.h
 @@ -4869,6 +4869,10 @@ static int cgltf_parse_json_material(cgltf_options* options, jsmntok_t const* to
@@ -63,8 +65,28 @@ index 344f500..50d14a0 100644
  			++i;
  		}
  		else if (cgltf_json_strcmp(tokens + i, json_chunk, "extras") == 0)
+@@ -6142,6 +6154,7 @@ static int cgltf_parse_json_animation_channel(cgltf_options* options, jsmntok_t
+ 
+ 			int target_size = tokens[i].size;
+ 			++i;
++			out_channel->target_path = cgltf_animation_path_type_max_enum; /* until a path is known */
+ 
+ 			for (int k = 0; k < target_size; ++k)
+ 			{
+@@ -6172,6 +6185,11 @@ static int cgltf_parse_json_animation_channel(cgltf_options* options, jsmntok_t
+ 					{
+ 						out_channel->target_path = cgltf_animation_path_type_weights;
+ 					}
++					else if (cgltf_json_strcmp(tokens+i, json_chunk, "pointer") == 0)
++					{
++						/* KHR_animation_pointer's, which says itself what it points to */
++						out_channel->target_path = cgltf_animation_path_type_invalid;
++					}
+ 					++i;
+ 				}
+ 				else if (cgltf_json_strcmp(tokens + i, json_chunk, "extras") == 0)
 diff --git a/cgltf_write.h b/cgltf_write.h
-index 0539291..eda7a73 100644
+index 0539291..b27a357 100644
 --- a/cgltf_write.h
 +++ b/cgltf_write.h
 @@ -105,6 +105,7 @@ typedef struct {
@@ -166,7 +188,7 @@ index 0539291..eda7a73 100644
 -	cgltf_write_strprop(context, label, cgltf_write_str_path_type(path_type));
 +	const char* path = cgltf_write_str_path_type(animation_channel->target_path);
 +	/* The one path an extension adds, which the parser has no name for: the extension says what it points to. */
-+	for (cgltf_size i = 0; !path && i < animation_channel->extensions_count; ++i)
++	for (cgltf_size i = 0; animation_channel->target_path == cgltf_animation_path_type_invalid && i < animation_channel->extensions_count; ++i)
 +	{
 +		if (animation_channel->extensions[i].name && strcmp(animation_channel->extensions[i].name, "KHR_animation_pointer") == 0)
 +		{

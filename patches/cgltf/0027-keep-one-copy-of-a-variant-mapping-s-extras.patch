@@ -14,7 +14,7 @@ Upstream's master 85cd62382d, read from source 2026-12-23: still there.
  1 file changed, 61 insertions(+), 3 deletions(-)
 
 diff --git a/cgltf.h b/cgltf.h
-index 6038813..17e2300 100644
+index 3a77e8a..c9e1bc1 100644
 --- a/cgltf.h
 +++ b/cgltf.h
 @@ -582,7 +582,7 @@ typedef struct cgltf_material_mapping

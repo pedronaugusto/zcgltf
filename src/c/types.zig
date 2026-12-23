@@ -134,6 +134,9 @@ pub const AlphaMode = enum(c_uint) {
     max_enum,
 };
 
+/// `.invalid` is a channel with no target, or the path "pointer" of
+/// `KHR_animation_pointer`, which says itself what it points to; `.max_enum`
+/// is a target with no path or one glTF does not define.
 pub const AnimationPathType = enum(c_uint) {
     pub const upstream_prefix = "cgltf_animation_path_type_";
     invalid,

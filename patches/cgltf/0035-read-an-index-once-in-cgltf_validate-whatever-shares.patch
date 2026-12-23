@@ -17,7 +17,7 @@ Upstream's master 85cd62382d, read from source 2026-12-23: still there.
  1 file changed, 247 insertions(+), 36 deletions(-)
 
 diff --git a/cgltf.h b/cgltf.h
-index 9581cdb..9cdce80 100644
+index 70ba52c..a66471a 100644
 --- a/cgltf.h
 +++ b/cgltf.h
 @@ -1608,42 +1608,144 @@ static uint16_t cgltf_load_u16(const void* in) { uint16_t v; memcpy(&v, in, size

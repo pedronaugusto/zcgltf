@@ -14,10 +14,10 @@ Upstream's master 85cd62382d, read from source 2026-12-23: still there.
  1 file changed, 5 insertions(+)
 
 diff --git a/cgltf.h b/cgltf.h
-index 50d14a0..fd8ad75 100644
+index 0d24074..691eda8 100644
 --- a/cgltf.h
 +++ b/cgltf.h
-@@ -6683,6 +6683,11 @@ cgltf_result cgltf_parse_json(cgltf_options* options, const uint8_t* json_chunk,
+@@ -6689,6 +6689,11 @@ cgltf_result cgltf_parse_json(cgltf_options* options, const uint8_t* json_chunk,
  		options->json_token_count = token_count;
  	}
  

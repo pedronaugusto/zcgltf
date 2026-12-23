@@ -88,7 +88,9 @@ or write memory that was not its own. Each of these is in the 0.2.0 tag:
   target path as `invalid`, an unknown interpolation as LINEAR.
 - An alpha mode, an interpolation, a buffer view's target or a compressed
   view's filter that the parser does not know is the enum's `max_enum`, where
-  it was what the document gets by leaving it out.
+  it was what the document gets by leaving it out. An animation channel's
+  path is too, where it was `.invalid`, which is now a channel with no target
+  or the path `pointer`.
 - `writeAlloc` and `writeFile` refuse, with `error.ExtensionDropped`, a
   document that had an extension where cgltf keeps none, and wrote the
   document without it before. `writeAlloc` returns `SerializeError`.

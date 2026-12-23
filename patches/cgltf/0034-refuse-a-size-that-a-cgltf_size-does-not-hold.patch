@@ -13,7 +13,7 @@ Upstream's master 85cd62382d, read from source 2026-12-23: still there.
  1 file changed, 35 insertions(+), 57 deletions(-)
 
 diff --git a/cgltf.h b/cgltf.h
-index 81a4ae7..9581cdb 100644
+index 1f64b5e..70ba52c 100644
 --- a/cgltf.h
 +++ b/cgltf.h
 @@ -929,7 +929,7 @@ cgltf_size cgltf_animation_channel_index(const cgltf_animation* animation, const

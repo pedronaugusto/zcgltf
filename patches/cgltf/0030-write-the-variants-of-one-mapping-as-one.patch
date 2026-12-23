@@ -13,7 +13,7 @@ Upstream's master 85cd62382d, read from source 2026-12-23: still there.
  1 file changed, 9 insertions(+), 1 deletion(-)
 
 diff --git a/cgltf_write.h b/cgltf_write.h
-index f3633c7..2534d27 100644
+index a125893..207125c 100644
 --- a/cgltf_write.h
 +++ b/cgltf_write.h
 @@ -678,7 +678,15 @@ static void cgltf_write_primitive(cgltf_write_context* context, const cgltf_prim

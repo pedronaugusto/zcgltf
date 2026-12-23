@@ -115,7 +115,14 @@ const unknown = [_]struct { []const u8, zcgltf.Object }{
     .{ compressed("\"mode\":\"ATTRIBUTES\",\"filter\":\"NEWER\""), .bufferView(0) },
     .{ accessor ++ "\"animations\":[{\"samplers\":[{\"input\":0,\"output\":0,\"interpolation\":\"SMOOTH\"}],\"channels\":[]}]", .animation(0) },
     .{ accessor ++ "\"animations\":[{\"samplers\":[{\"input\":0,\"output\":0}],\"channels\":[{\"sampler\":0,\"target\":{\"path\":\"pointer\"}}]}]", .animation(0) },
+    .{ channel("\"path\":\"foo\","), .animation(0) },
+    .{ channel(""), .animation(0) },
 };
+
+/// A channel of `KHR_animation_pointer` whose target says `path`.
+fn channel(comptime path: []const u8) []const u8 {
+    return accessor ++ "\"animations\":[{\"samplers\":[{\"input\":0,\"output\":0}],\"channels\":[{\"sampler\":0,\"target\":{" ++ path ++ "\"extensions\":{\"KHR_animation_pointer\":{\"pointer\":\"/nodes/0/scale\"}}}}]}]";
+}
 
 fn compressed(comptime how: []const u8) []const u8 {
     return "\"bufferViews\":[{\"buffer\":0,\"byteLength\":4,\"extensions\":{\"EXT_meshopt_compression\":{\"buffer\":0,\"byteLength\":4,\"byteStride\":4,\"count\":1," ++ how ++ "}}}],\"buffers\":[{\"byteLength\":4}]";

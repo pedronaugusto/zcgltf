@@ -14,7 +14,7 @@ Upstream's master 85cd62382d, read from source 2026-12-23: still there.
  1 file changed, 50 insertions(+), 9 deletions(-)
 
 diff --git a/cgltf.h b/cgltf.h
-index fd8ad75..6038813 100644
+index 691eda8..3a77e8a 100644
 --- a/cgltf.h
 +++ b/cgltf.h
 @@ -1660,6 +1660,52 @@ static cgltf_bool cgltf_span_fits(cgltf_size size, cgltf_size offset, cgltf_size

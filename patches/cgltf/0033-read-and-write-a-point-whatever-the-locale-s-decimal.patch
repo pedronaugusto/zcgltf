@@ -16,7 +16,7 @@ Upstream's master 85cd62382d, read from source 2026-12-23: both still there.
  2 files changed, 26 insertions(+), 8 deletions(-)
 
 diff --git a/cgltf.h b/cgltf.h
-index 81e1c63..81a4ae7 100644
+index 3266dfa..1f64b5e 100644
 --- a/cgltf.h
 +++ b/cgltf.h
 @@ -1000,7 +1000,21 @@ static const uint32_t GlbMagicBinChunk = 0x004E4942;
@@ -43,7 +43,7 @@ index 81e1c63..81a4ae7 100644
  #ifndef CGLTF_ATOLL
  #define CGLTF_ATOLL(str) atoll(str)
 diff --git a/cgltf_write.h b/cgltf_write.h
-index 231d5f8..442eb48 100644
+index de6ee32..67a9de7 100644
 --- a/cgltf_write.h
 +++ b/cgltf_write.h
 @@ -68,6 +68,7 @@ cgltf_size cgltf_write(const cgltf_options* options, char* buffer, cgltf_size si
