@@ -78,6 +78,8 @@ const said = [_][]const u8{
     "\"bufferViews\":[{\"buffer\":0,\"byteLength\":4,\"target\":34962},{\"buffer\":0,\"byteLength\":4,\"target\":34963}],\"buffers\":[{\"byteLength\":4}]",
     // Integers a float holds and nine digits do not.
     "\"accessors\":[{\"componentType\":5125,\"count\":1,\"type\":\"VEC2\",\"min\":[1073741952,0],\"max\":[4294966784,3000000000]}]",
+    // The largest component there is, which a float makes 2^32.
+    "\"accessors\":[{\"componentType\":5125,\"count\":1,\"type\":\"SCALAR\",\"min\":[4294967295],\"max\":[4294967295]}]",
     "\"materials\":[{},{}],\"meshes\":[{\"primitives\":[{\"attributes\":{},\"extensions\":{\"KHR_materials_variants\":{\"mappings\":[" ++
         "{\"material\":0,\"variants\":[0,2],\"extras\":{\"a\":1}},{\"material\":0,\"variants\":[3],\"extras\":{\"a\":1}},{\"material\":1,\"variants\":[1]}]}}}]}]",
     // A path the parser has no name for.

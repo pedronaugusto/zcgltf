@@ -7,17 +7,18 @@ cgltf_write printed the min and max of an accessor of integers to 9 digits
 (cgltf_write.h:1100): 4294966784 came out as 4.29496678e+09, which is another
 number and no longer the smallest or largest the accessor holds. What the
 parser rounds as it reads, an integer past 2^24 that a float has not, is
-still rounded.
+still rounded; 4294967295 alone is written as it was, since the 2^32 a float
+makes of it is no component's value.
 Upstream's master 85cd62382d, read from source 2026-12-23: still there.
 ---
- cgltf_write.h | 28 ++++++++++++++++++++++++++--
- 1 file changed, 26 insertions(+), 2 deletions(-)
+ cgltf_write.h | 30 ++++++++++++++++++++++++++++--
+ 1 file changed, 28 insertions(+), 2 deletions(-)
 
 diff --git a/cgltf_write.h b/cgltf_write.h
-index 8236dc2..44698b3 100644
+index 8236dc2..f3633c7 100644
 --- a/cgltf_write.h
 +++ b/cgltf_write.h
-@@ -431,6 +431,30 @@ static void cgltf_write_boolprop_optional(cgltf_write_context* context, const ch
+@@ -431,6 +431,32 @@ static void cgltf_write_boolprop_optional(cgltf_write_context* context, const ch
  	}
  }
  
@@ -34,7 +35,9 @@ index 8236dc2..44698b3 100644
 +		}
 +		if (component_type != cgltf_component_type_r_32f && vals[i] >= -2147483648.0f && vals[i] <= 4294967296.0f && vals[i] == (cgltf_float)(long long)vals[i])
 +		{
-+			CGLTF_SPRINTF("%lld", (long long)vals[i]);
++			/* 2^32 is no component's: it is what a float makes of the largest there is */
++			const long long val = (long long)vals[i];
++			CGLTF_SPRINTF("%lld", val == 4294967296 ? 4294967295 : val);
 +		}
 +		else
 +		{
@@ -48,7 +51,7 @@ index 8236dc2..44698b3 100644
  static void cgltf_write_floatarrayprop(cgltf_write_context* context, const char* label, const cgltf_float* vals, cgltf_size dim)
  {
  	cgltf_write_indent(context);
-@@ -1305,11 +1329,11 @@ static void cgltf_write_accessor(cgltf_write_context* context, const cgltf_acces
+@@ -1305,11 +1331,11 @@ static void cgltf_write_accessor(cgltf_write_context* context, const cgltf_acces
  	cgltf_write_sizeprop(context, "count", accessor->count, SIZE_MAX);
  	if (accessor->has_min)
  	{

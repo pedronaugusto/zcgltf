@@ -13,10 +13,10 @@ Upstream's master 85cd62382d, read from source 2026-12-23: still there.
  1 file changed, 9 insertions(+), 1 deletion(-)
 
 diff --git a/cgltf_write.h b/cgltf_write.h
-index 44698b3..38f208b 100644
+index f3633c7..2534d27 100644
 --- a/cgltf_write.h
 +++ b/cgltf_write.h
-@@ -676,7 +676,15 @@ static void cgltf_write_primitive(cgltf_write_context* context, const cgltf_prim
+@@ -678,7 +678,15 @@ static void cgltf_write_primitive(cgltf_write_context* context, const cgltf_prim
  				CGLTF_WRITE_IDXPROP("material", map->material, context->data->materials);
  
  				cgltf_write_indent(context);

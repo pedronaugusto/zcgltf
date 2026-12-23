@@ -254,7 +254,8 @@ which read upstream with a hostile document in mind:
 - **What the writer does not keep.** The parser has no place for these, or
   the writer no way to tell them, and nothing refuses them:
   - an integer in an accessor's `min` or `max` past 2^24 that a float has
-    not: `cgltf_accessor` holds floats, so 16777217 is 16777216 once read;
+    not: `cgltf_accessor` holds floats, so 16777217 is 16777216 once read.
+    4294967295 is written back, as no component is the 2^32 it is read as;
   - a `KHR_materials_variants` mapping's `name`, and a mapping of no
     variants; two neighbours of one material and no extras become one;
   - an `alphaCutoff` on a material that is not `MASK`, where it says nothing;

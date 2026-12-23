@@ -14,10 +14,10 @@ Upstream's master 85cd62382d, read from source 2026-12-23: still there.
  1 file changed, 34 insertions(+), 20 deletions(-)
 
 diff --git a/cgltf_write.h b/cgltf_write.h
-index 38f208b..91eb83a 100644
+index 2534d27..231d5f8 100644
 --- a/cgltf_write.h
 +++ b/cgltf_write.h
-@@ -1601,6 +1601,38 @@ static void cgltf_write_extensions(cgltf_write_context* context, uint32_t extens
+@@ -1603,6 +1603,38 @@ static void cgltf_write_extensions(cgltf_write_context* context, uint32_t extens
  	}
  }
  
@@ -56,7 +56,7 @@ index 38f208b..91eb83a 100644
  cgltf_size cgltf_write(const cgltf_options* options, char* buffer, cgltf_size size, const cgltf_data* data)
  {
  	(void)options;
-@@ -1790,16 +1822,7 @@ cgltf_size cgltf_write(const cgltf_options* options, char* buffer, cgltf_size si
+@@ -1792,16 +1824,7 @@ cgltf_size cgltf_write(const cgltf_options* options, char* buffer, cgltf_size si
  		cgltf_write_line(context, "}");
  	}
  
@@ -74,7 +74,7 @@ index 38f208b..91eb83a 100644
  
  	// Of an extension the document lists as used, it has said too whether it is required.
  	if (cgltf_lists_extension(data->extensions_used, data->extensions_used_count, "KHR_draco_mesh_compression"))
-@@ -1811,16 +1834,7 @@ cgltf_size cgltf_write(const cgltf_options* options, char* buffer, cgltf_size si
+@@ -1813,16 +1836,7 @@ cgltf_size cgltf_write(const cgltf_options* options, char* buffer, cgltf_size si
  		context->required_extension_flags &= ~CGLTF_EXTENSION_FLAG_MESH_GPU_INSTANCING;
  	}
  
