@@ -355,3 +355,32 @@ test "validate climbs over nodes it marks, one number each, and refuses a loop o
     data.memory = .{ .alloc_func = Asked.alloc, .free_func = Asked.free, .user_data = &asked };
     try std.testing.expectEqual(zcgltf.Result.out_of_memory, c.document.cgltf_validate(data));
 }
+
+test "the extras of a mapping are copied once for all its variants" {
+    var counting: @import("shakedown").alloc.Counting = .init(std.testing.allocator);
+    const gpa = counting.allocator();
+    var options = std.mem.zeroes(zcgltf.Options);
+    options.memory = zcgltf.memoryOptions(&gpa);
+    // Two mappings of 200 variants, each with a kilobyte of extras.
+    const extras: [1000]u8 = @splat('x');
+    var text: [1 << 12]u8 = undefined;
+    var w: std.Io.Writer = .fixed(&text);
+    try w.writeAll("{\"asset\":{\"version\":\"2.0\"},\"materials\":[{}],\"meshes\":[{\"primitives\":[{\"attributes\":{},\"extensions\":{\"KHR_materials_variants\":{\"mappings\":[");
+    for (0..2) |mapping| {
+        try w.print("{s}{{\"material\":0,\"extras\":\"{d}{s}\",\"variants\":[0", .{ if (mapping == 0) "" else ",", mapping, &extras });
+        for (1..200) |_| try w.writeAll(",0");
+        try w.writeAll("]}");
+    }
+    try w.writeAll("]}}}]}]}");
+    var failure: zcgltf.Failure = .{};
+    const document = try zcgltf.parse(&options, .init(w.buffered()), &failure);
+    const mappings = document.data.meshes.?[0].primitives.?[0].mappings.?[0..400];
+    for (mappings, 0..) |*mapping, i| {
+        const kept = std.mem.span(mapping.extras.data.?);
+        try std.testing.expectEqual(extras.len + 3, kept.len);
+        try std.testing.expectEqual(@as(u8, if (i < 200) '0' else '1'), kept[1]);
+    }
+    try std.testing.expect(counting.total_bytes < 200 * extras.len);
+    document.deinit();
+    try std.testing.expectEqual(@as(usize, 0), counting.live_bytes);
+}

@@ -123,6 +123,7 @@ which read upstream with a hostile document in mind:
 | `0024` | the writer put `-1` or `invalid` for a value the parser did not know, or left it out, and reported success |
 | `0025` | the size of the parser's tokens wrapped, and they were written past the block |
 | `0026` | `cgltf_validate` climbed from every node to its root, the square of a chain's length |
+| `0027` | a variant mapping's extras were copied for each of its variants: 1.25 GB for 100 KB of JSON |
 
 ### Moving the pin
 

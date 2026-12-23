@@ -44,6 +44,9 @@ or write memory that was not its own. Each of these is in the 0.2.0 tag:
 - `validate` climbed from every node to its root (`cgltf.h:1749`): 40,000
   nodes in one chain, 829 KB of JSON, took it seconds. It passes each node
   once.
+- `parse` copied a variant mapping's extras once for each of its variants
+  (`cgltf.h:3186`), so 100 KB of JSON allocated 1.25 GB. The entries of one
+  mapping share one copy.
 - `nodeTransformWorld` never returned for a node that is its own ancestor,
   which `validate` refuses and `parse` does not.
 
