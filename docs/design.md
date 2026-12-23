@@ -130,6 +130,7 @@ which read upstream with a hostile document in mind:
 | `0031` | the writer left out an extension whose list is empty |
 | `0032` | the parser called a refused allocation of an attribute's name invalid glTF, and a variant of -2 out of memory |
 | `0033` | the parser read `1.5` as 1 under a locale with a decimal comma, and the writer undid a comma but no other decimal point |
+| `0034` | a size past what a `cgltf_size` holds was cut to its low bits on a 32-bit target, and a negative one was 0 |
 
 ### Moving the pin
 

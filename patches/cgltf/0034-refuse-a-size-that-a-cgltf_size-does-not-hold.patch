@@ -1,0 +1,210 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Pedro Augusto <16762743+pedronaugusto@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 17:39:05 +0000
+Subject: [PATCH 34/34] refuse a size that a cgltf_size does not hold
+
+cgltf_json_to_size (cgltf.h:2721) cast what atoll read to a cgltf_size, so on
+a 32-bit target a count of 4294967299 was 3, and on every target a negative
+size was 0 and one past a long long whatever the C library makes of it. The
+document is now refused as invalid. CGLTF_ATOLL is gone with its one use.
+Upstream's master 85cd62382d, read from source 2026-12-23: still there.
+---
+ cgltf.h | 92 ++++++++++++++++++++++-----------------------------------
+ 1 file changed, 35 insertions(+), 57 deletions(-)
+
+diff --git a/cgltf.h b/cgltf.h
+index 257ca6b..ec499f9 100644
+--- a/cgltf.h
++++ b/cgltf.h
+@@ -929,7 +929,7 @@ cgltf_size cgltf_animation_channel_index(const cgltf_animation* animation, const
+ #include <limits.h> /* For UINT_MAX etc */
+ #include <float.h>  /* For FLT_MAX */
+ 
+-#if !defined(CGLTF_MALLOC) || !defined(CGLTF_FREE) || !defined(CGLTF_ATOI) || !defined(CGLTF_ATOF) || !defined(CGLTF_ATOLL)
++#if !defined(CGLTF_MALLOC) || !defined(CGLTF_FREE) || !defined(CGLTF_ATOI) || !defined(CGLTF_ATOF)
+ #include <stdlib.h> /* For malloc, free, atoi, atof */
+ #endif
+ 
+@@ -1016,9 +1016,6 @@ static double cgltf_atof(const char* str)
+ 	return atof(tmp);
+ }
+ #endif
+-#ifndef CGLTF_ATOLL
+-#define CGLTF_ATOLL(str) atoll(str)
+-#endif
+ #ifndef CGLTF_VALIDATE_ENABLE_ASSERTS
+ #define CGLTF_VALIDATE_ENABLE_ASSERTS 0
+ #endif
+@@ -2846,7 +2843,6 @@ cgltf_size cgltf_accessor_unpack_indices(const cgltf_accessor* accessor, void* o
+ #define CGLTF_ERROR_LEGACY -3
+ 
+ #define CGLTF_CHECK_TOKTYPE(tok_, type_) if ((tok_).type != (type_)) { return CGLTF_ERROR_JSON; }
+-#define CGLTF_CHECK_TOKTYPE_RET(tok_, type_, ret_) if ((tok_).type != (type_)) { return ret_; }
+ #define CGLTF_CHECK_KEY(tok_) if ((tok_).type != JSMN_STRING || (tok_).size == 0) { return CGLTF_ERROR_JSON; } /* checking size for 0 verifies that a value follows the key */
+ 
+ #define CGLTF_PTRINDEX(type, idx) (type*)((cgltf_size)idx + 1)
+@@ -2871,15 +2867,28 @@ static int cgltf_json_to_int(jsmntok_t const* tok, const uint8_t* json_chunk)
+ 	return CGLTF_ATOI(tmp);
+ }
+ 
+-static cgltf_size cgltf_json_to_size(jsmntok_t const* tok, const uint8_t* json_chunk)
++static int cgltf_parse_json_size(jsmntok_t const* tokens, int i, const uint8_t* json_chunk, cgltf_size* out_size)
+ {
+-	CGLTF_CHECK_TOKTYPE_RET(*tok, JSMN_PRIMITIVE, 0);
+-	char tmp[128];
+-	int size = (size_t)(tok->end - tok->start) < sizeof(tmp) ? (int)(tok->end - tok->start) : (int)(sizeof(tmp) - 1);
+-	strncpy(tmp, (const char*)json_chunk + tok->start, size);
+-	tmp[size] = 0;
+-	long long res = CGLTF_ATOLL(tmp);
+-	return res < 0 ? 0 : (cgltf_size)res;
++	CGLTF_CHECK_TOKTYPE(tokens[i], JSMN_PRIMITIVE);
++	const uint8_t* at = json_chunk + tokens[i].start;
++	const uint8_t* end = json_chunk + tokens[i].end;
++	const int negative = at < end && *at == '-';
++	cgltf_size size = 0;
++	for (at += negative; at < end && *at >= '0' && *at <= '9'; ++at)
++	{
++		const cgltf_size digit = (cgltf_size)(*at - '0');
++		if (size > ((cgltf_size)-1 - digit) / 10)
++		{
++			return CGLTF_ERROR_JSON;
++		}
++		size = size * 10 + digit;
++	}
++	if (negative && size != 0)
++	{
++		return CGLTF_ERROR_JSON;
++	}
++	*out_size = size;
++	return i + 1;
+ }
+ 
+ static cgltf_float cgltf_json_to_float(jsmntok_t const* tok, const uint8_t* json_chunk)
+@@ -3705,9 +3714,7 @@ static int cgltf_parse_json_accessor_sparse(jsmntok_t const* tokens, int i, cons
+ 
+ 		if (cgltf_json_strcmp(tokens+i, json_chunk, "count") == 0)
+ 		{
+-			++i;
+-			out_sparse->count = cgltf_json_to_size(tokens + i, json_chunk);
+-			++i;
++			i = cgltf_parse_json_size(tokens, i + 1, json_chunk, &out_sparse->count);
+ 		}
+ 		else if (cgltf_json_strcmp(tokens+i, json_chunk, "indices") == 0)
+ 		{
+@@ -3729,9 +3736,7 @@ static int cgltf_parse_json_accessor_sparse(jsmntok_t const* tokens, int i, cons
+ 				}
+ 				else if (cgltf_json_strcmp(tokens+i, json_chunk, "byteOffset") == 0)
+ 				{
+-					++i;
+-					out_sparse->indices_byte_offset = cgltf_json_to_size(tokens + i, json_chunk);
+-					++i;
++					i = cgltf_parse_json_size(tokens, i + 1, json_chunk, &out_sparse->indices_byte_offset);
+ 				}
+ 				else if (cgltf_json_strcmp(tokens+i, json_chunk, "componentType") == 0)
+ 				{
+@@ -3770,9 +3775,7 @@ static int cgltf_parse_json_accessor_sparse(jsmntok_t const* tokens, int i, cons
+ 				}
+ 				else if (cgltf_json_strcmp(tokens+i, json_chunk, "byteOffset") == 0)
+ 				{
+-					++i;
+-					out_sparse->values_byte_offset = cgltf_json_to_size(tokens + i, json_chunk);
+-					++i;
++					i = cgltf_parse_json_size(tokens, i + 1, json_chunk, &out_sparse->values_byte_offset);
+ 				}
+ 				else
+ 				{
+@@ -3822,10 +3825,7 @@ static int cgltf_parse_json_accessor(cgltf_options* options, jsmntok_t const* to
+ 		}
+ 		else if (cgltf_json_strcmp(tokens+i, json_chunk, "byteOffset") == 0)
+ 		{
+-			++i;
+-			out_accessor->offset =
+-					cgltf_json_to_size(tokens+i, json_chunk);
+-			++i;
++			i = cgltf_parse_json_size(tokens, i + 1, json_chunk, &out_accessor->offset);
+ 		}
+ 		else if (cgltf_json_strcmp(tokens+i, json_chunk, "componentType") == 0)
+ 		{
+@@ -3841,9 +3841,7 @@ static int cgltf_parse_json_accessor(cgltf_options* options, jsmntok_t const* to
+ 		}
+ 		else if (cgltf_json_strcmp(tokens+i, json_chunk, "count") == 0)
+ 		{
+-			++i;
+-			out_accessor->count = cgltf_json_to_size(tokens+i, json_chunk);
+-			++i;
++			i = cgltf_parse_json_size(tokens, i + 1, json_chunk, &out_accessor->count);
+ 		}
+ 		else if (cgltf_json_strcmp(tokens+i, json_chunk, "type") == 0)
+ 		{
+@@ -5181,27 +5179,19 @@ static int cgltf_parse_json_meshopt_compression(cgltf_options* options, jsmntok_
+ 		}
+ 		else if (cgltf_json_strcmp(tokens+i, json_chunk, "byteOffset") == 0)
+ 		{
+-			++i;
+-			out_meshopt_compression->offset = cgltf_json_to_size(tokens+i, json_chunk);
+-			++i;
++			i = cgltf_parse_json_size(tokens, i + 1, json_chunk, &out_meshopt_compression->offset);
+ 		}
+ 		else if (cgltf_json_strcmp(tokens+i, json_chunk, "byteLength") == 0)
+ 		{
+-			++i;
+-			out_meshopt_compression->size = cgltf_json_to_size(tokens+i, json_chunk);
+-			++i;
++			i = cgltf_parse_json_size(tokens, i + 1, json_chunk, &out_meshopt_compression->size);
+ 		}
+ 		else if (cgltf_json_strcmp(tokens+i, json_chunk, "byteStride") == 0)
+ 		{
+-			++i;
+-			out_meshopt_compression->stride = cgltf_json_to_size(tokens+i, json_chunk);
+-			++i;
++			i = cgltf_parse_json_size(tokens, i + 1, json_chunk, &out_meshopt_compression->stride);
+ 		}
+ 		else if (cgltf_json_strcmp(tokens+i, json_chunk, "count") == 0)
+ 		{
+-			++i;
+-			out_meshopt_compression->count = cgltf_json_to_size(tokens+i, json_chunk);
+-			++i;
++			i = cgltf_parse_json_size(tokens, i + 1, json_chunk, &out_meshopt_compression->count);
+ 		}
+ 		else if (cgltf_json_strcmp(tokens+i, json_chunk, "mode") == 0)
+ 		{
+@@ -5282,24 +5272,15 @@ static int cgltf_parse_json_buffer_view(cgltf_options* options, jsmntok_t const*
+ 		}
+ 		else if (cgltf_json_strcmp(tokens+i, json_chunk, "byteOffset") == 0)
+ 		{
+-			++i;
+-			out_buffer_view->offset =
+-					cgltf_json_to_size(tokens+i, json_chunk);
+-			++i;
++			i = cgltf_parse_json_size(tokens, i + 1, json_chunk, &out_buffer_view->offset);
+ 		}
+ 		else if (cgltf_json_strcmp(tokens+i, json_chunk, "byteLength") == 0)
+ 		{
+-			++i;
+-			out_buffer_view->size =
+-					cgltf_json_to_size(tokens+i, json_chunk);
+-			++i;
++			i = cgltf_parse_json_size(tokens, i + 1, json_chunk, &out_buffer_view->size);
+ 		}
+ 		else if (cgltf_json_strcmp(tokens+i, json_chunk, "byteStride") == 0)
+ 		{
+-			++i;
+-			out_buffer_view->stride =
+-					cgltf_json_to_size(tokens+i, json_chunk);
+-			++i;
++			i = cgltf_parse_json_size(tokens, i + 1, json_chunk, &out_buffer_view->stride);
+ 		}
+ 		else if (cgltf_json_strcmp(tokens+i, json_chunk, "target") == 0)
+ 		{
+@@ -5414,10 +5395,7 @@ static int cgltf_parse_json_buffer(cgltf_options* options, jsmntok_t const* toke
+ 		}
+ 		else if (cgltf_json_strcmp(tokens+i, json_chunk, "byteLength") == 0)
+ 		{
+-			++i;
+-			out_buffer->size =
+-					cgltf_json_to_size(tokens+i, json_chunk);
+-			++i;
++			i = cgltf_parse_json_size(tokens, i + 1, json_chunk, &out_buffer->size);
+ 		}
+ 		else if (cgltf_json_strcmp(tokens+i, json_chunk, "uri") == 0)
+ 		{

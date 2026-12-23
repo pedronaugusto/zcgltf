@@ -56,6 +56,9 @@ or write memory that was not its own. Each of these is in the 0.2.0 tag:
 
 ### Breaking
 
+- `parse` refuses, as `InvalidGltf`, a size that is negative, that a `usize`
+  does not hold or that is no number: a negative one was read as 0, and on a
+  32-bit target 4294967299 as 3.
 - `nodeTransformWorld` returns `NodeError![16]f32`: `error.NodesLoop` for a
   node whose parents go round.
 - `loadBuffers` takes no options: it allocates and reads through the hooks

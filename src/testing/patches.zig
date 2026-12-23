@@ -384,3 +384,38 @@ test "the extras of a mapping are copied once for all its variants" {
     document.deinit();
     try std.testing.expectEqual(@as(usize, 0), counting.live_bytes);
 }
+
+test "a size that no usize holds is refused wherever a size is read, and the largest is read" {
+    const past = std.fmt.comptimePrint("{d}", .{std.math.maxInt(usize) + 1});
+    const largest = std.fmt.comptimePrint("{d}", .{std.math.maxInt(usize)});
+    const meshopt = "\"bufferViews\":[{\"buffer\":0,\"extensions\":{\"EXT_meshopt_compression\":{\"";
+    const sparse = "\"accessors\":[{\"sparse\":{\"";
+    // Each place of a size, with the text that closes what it opened.
+    inline for (.{
+        .{ "\"buffers\":[{\"byteLength\":", "}]" },
+        .{ "\"bufferViews\":[{\"byteLength\":", "}]" },
+        .{ "\"bufferViews\":[{\"byteOffset\":", "}]" },
+        .{ "\"bufferViews\":[{\"byteStride\":", "}]" },
+        .{ meshopt ++ "byteLength\":", "}}}]" },
+        .{ meshopt ++ "byteOffset\":", "}}}]" },
+        .{ meshopt ++ "byteStride\":", "}}}]" },
+        .{ meshopt ++ "count\":", "}}}]" },
+        .{ "\"accessors\":[{\"count\":", "}]" },
+        .{ "\"accessors\":[{\"byteOffset\":", "}]" },
+        .{ sparse ++ "count\":", "}}]" },
+        .{ sparse ++ "indices\":{\"byteOffset\":", "}}}]" },
+        .{ sparse ++ "values\":{\"byteOffset\":", "}}}]" },
+    }) |place| {
+        inline for (.{ past, "-1", "99999999999999999999999" }) |size| {
+            errdefer std.log.err("{s}{s}", .{ place[0], size });
+            if (parsed(place[0] ++ size ++ place[1])) |document| {
+                document.deinit();
+                return error.Taken;
+            } else |err| try std.testing.expectEqual(error.InvalidGltf, err);
+        }
+    }
+    const document = try parsed("\"buffers\":[{\"byteLength\":" ++ largest ++ "},{\"byteLength\":-0}]");
+    defer document.deinit();
+    try std.testing.expectEqual(std.math.maxInt(usize), document.data.buffers.?[0].size);
+    try std.testing.expectEqual(@as(usize, 0), document.data.buffers.?[1].size);
+}
