@@ -1,0 +1,31 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Pedro Augusto <16762743+pedronaugusto@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 14:08:16 +0000
+Subject: [PATCH] allocate no fewer tokens than are written
+
+cgltf_parse_json multiplies the number of tokens by their size with nothing
+to say when that wraps (cgltf.h:6559). Where a size_t has 32 bits, 214,748,364
+bytes of "[" ask for a block of 4 bytes and are written past it; anywhere,
+the caller's own json_token_count can. A count whose tokens no block holds is
+now out_of_memory.
+Upstream's master 85cd62382d, read from source 2026-12-23: still there.
+---
+ cgltf.h | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/cgltf.h b/cgltf.h
+index 50d14a0..fd8ad75 100644
+--- a/cgltf.h
++++ b/cgltf.h
+@@ -6683,6 +6683,11 @@ cgltf_result cgltf_parse_json(cgltf_options* options, const uint8_t* json_chunk,
+ 		options->json_token_count = token_count;
+ 	}
+ 
++	if (options->json_token_count >= SIZE_MAX / sizeof(jsmntok_t))
++	{
++		return cgltf_result_out_of_memory;
++	}
++
+ 	jsmntok_t* tokens = (jsmntok_t*)options->memory.alloc_func(options->memory.user_data, sizeof(jsmntok_t) * (options->json_token_count + 1));
+ 
+ 	if (!tokens)

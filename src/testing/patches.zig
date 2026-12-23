@@ -303,3 +303,31 @@ test "the extras are copied inside their destination, whatever its size" {
     var none: usize = 0;
     try std.testing.expectEqual(zcgltf.Result.invalid_options, c.access.cgltf_copy_extras_json(document.data, &document.data.extras, &byte, &none));
 }
+
+/// The last size cgltf asked for, of an allocator that has nothing.
+const Asked = struct {
+    size: ?usize = null,
+
+    fn alloc(user: ?*anyopaque, size: usize) callconv(.c) ?*anyopaque {
+        const asked: *Asked = @ptrCast(@alignCast(user.?)); // safe: the test's own `Asked`
+        asked.size = size;
+        return null;
+    }
+
+    fn free(_: ?*anyopaque, _: ?*anyopaque) callconv(.c) void {}
+};
+
+test "tokens whose size no block holds are refused, and never asked for as a smaller one" {
+    const token = 32; // jsmntok_t with parent links, on 64 bits; 20 on 32, where 2^32 / 20 of them wrap
+    var options = std.mem.zeroes(zcgltf.Options);
+    var data: ?*zcgltf.Data = null;
+    const text = "{\"asset\":{\"version\":\"2.0\"}}";
+    const max = std.math.maxInt(usize);
+    for ([_]usize{ max, max / token, max / token + 1, max / 20, max / 2, 8 }) |count| {
+        var asked: Asked = .{};
+        options.memory = .{ .alloc_func = Asked.alloc, .free_func = Asked.free, .user_data = &asked };
+        options.json_token_count = count;
+        try std.testing.expectEqual(zcgltf.Result.out_of_memory, c.document.cgltf_parse(&options, text, text.len, &data));
+        if (asked.size) |size| try std.testing.expect(size / 16 > count);
+    }
+}

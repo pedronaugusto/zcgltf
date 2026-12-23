@@ -121,6 +121,7 @@ which read upstream with a hostile document in mind:
 | `0022` | the writer put a channel's extras where the parser does not read them |
 | `0023` | the writer named `anisotropyStrength` `anisotropyFactor`, which the parser does not read |
 | `0024` | the writer put `-1` or `invalid` for a value the parser did not know, or left it out, and reported success |
+| `0025` | the size of the parser's tokens wrapped, and they were written past the block |
 
 ### Moving the pin
 

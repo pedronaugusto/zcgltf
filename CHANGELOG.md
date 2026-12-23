@@ -31,6 +31,9 @@ or write memory that was not its own. Each of these is in the 0.2.0 tag:
   uninitialized memory, for `u64`, and for `u8` from a view with a stride.
 - `parse` wrote through a null pointer when the allocation of a primitive's
   material mappings was refused.
+- `parse` wrote past its block of tokens when their size wrapped: on a
+  32-bit target for a document of 214,748,364 bytes of `[`, anywhere for an
+  `Options.json_token_count` as large (`cgltf.h:6559`).
 - `parse` of JSON of 2 GiB or more could index in front of the text.
 - `decodeString` read and wrote past a string that ends in a backslash or in
   a `\u` with fewer than four digits; `parse` keeps no such string.
