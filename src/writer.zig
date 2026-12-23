@@ -19,10 +19,10 @@ pub const Level = airlock.Level;
 pub const Reached = airlock.Reached;
 
 /// What `writeAlloc` refuses with.
-pub const SerializeError = document.Error || error{ExtensionDropped};
+pub const SerializeError = error{ ExtensionDropped, InvalidGltf, OutOfMemory };
 
 /// What `writeFile` refuses with.
-pub const WriteError = SerializeError || std.Io.Cancelable || error{TooLargeForGlb};
+pub const WriteError = SerializeError || std.Io.Cancelable || error{ FileNotFound, InvalidOptions, IoError, TooLargeForGlb };
 
 /// Writes the document to `sub_path` in `dir`: `writeAlloc`'s JSON, or a GLB
 /// of it and `data.bin`; `.invalid` in `options.type` is the type it was
@@ -40,13 +40,26 @@ pub fn writeFile(
     level: Level,
     failure: *document.Failure,
 ) WriteError!Reached {
+    return publish(allocator, io, dir, sub_path, options, data, level, failure);
+}
+
+fn publish(
+    allocator: std.mem.Allocator,
+    io: std.Io,
+    dir: std.Io.Dir,
+    sub_path: []const u8,
+    options: *const t.Options,
+    data: *const t.Data,
+    level: Level,
+    failure: *document.Failure,
+) !Reached {
     const as_glb = switch (options.type) {
         .glb => true,
         .gltf => false,
         .invalid, .max_enum => data.file_type == .glb,
     };
     if (!as_glb and onlyInBin(data)) return failure_.refuse(failure, .write_file, .buffer_in_bin_chunk, .buffer(0), error.InvalidOptions);
-    const json = try writeAlloc(allocator, options, data, failure);
+    const json = try serialize(allocator, options, data, .write_file, failure);
     defer allocator.free(json);
     const bin = binChunk(data);
     const layout: ?GlbLayout = if (as_glb) try glbLayout(json.len, bin.len, failure) else null;
@@ -70,7 +83,7 @@ pub fn writeFile(
     return committed.reached;
 }
 
-fn ioError(failure: *document.Failure, rule: failure_.Rule) document.Error {
+fn ioError(failure: *document.Failure, rule: failure_.Rule) error{IoError} {
     return failure_.refuse(failure, .write_file, rule, .none, error.IoError);
 }
 
@@ -154,14 +167,25 @@ pub fn writeAlloc(
     data: *const t.Data,
     failure: *document.Failure,
 ) SerializeError![:0]u8 {
-    if (droppedExtension(data) != null) return failure_.refuse(failure, .write, .extension_dropped, .none, error.ExtensionDropped);
-    if (values.unknown(data)) |object| return failure_.refuse(failure, .write, .value_unknown, object, error.InvalidGltf);
+    return serialize(allocator, options, data, .write, failure);
+}
+
+/// `call` is the one a refusal's frame names: `writeAlloc` or `writeFile`.
+fn serialize(
+    allocator: std.mem.Allocator,
+    options: *const t.Options,
+    data: *const t.Data,
+    call: failure_.Call,
+    failure: *document.Failure,
+) ![:0]u8 {
+    if (droppedExtension(data) != null) return failure_.refuse(failure, call, .extension_dropped, .none, error.ExtensionDropped);
+    if (values.unknown(data)) |object| return failure_.refuse(failure, call, .value_unknown, object, error.InvalidGltf);
     const needed = c.write.cgltf_write(options, null, 0, data);
-    if (needed == 0) return refuse(failure, .number_not_finite, error.InvalidGltf);
-    const buffer = allocator.alloc(u8, needed) catch return refuse(failure, .out_of_memory, error.OutOfMemory);
+    if (needed == 0) return failure_.refuse(failure, call, .number_not_finite, .none, error.InvalidGltf);
+    const buffer = allocator.alloc(u8, needed) catch return failure_.refuse(failure, call, .out_of_memory, .none, error.OutOfMemory);
     errdefer allocator.free(buffer);
     const written = c.write.cgltf_write(options, buffer.ptr, buffer.len, data);
-    if (written != needed or buffer[needed - 1] != 0) return refuse(failure, .invalid_gltf, error.InvalidGltf);
+    if (written != needed or buffer[needed - 1] != 0) return failure_.refuse(failure, call, .invalid_gltf, .none, error.InvalidGltf);
     return buffer[0 .. needed - 1 :0];
 }
 
@@ -171,10 +195,6 @@ pub fn writeAlloc(
 /// who writes the document without the extension sets `data.json` to null.
 pub fn droppedExtension(data: *const t.Data) ?[]const u8 {
     return extensions.dropped(span.of(u8, data.json, data.json_size));
-}
-
-fn refuse(failure: *document.Failure, rule: failure_.Rule, e: document.Error) document.Error {
-    return failure_.refuse(failure, .write, rule, .none, e);
 }
 
 const test_asset_path = "tests/data/triangle.gltf";
@@ -253,4 +273,35 @@ test "a float JSON has no number for is refused by name" {
     parsed.data.nodes.?[0].scale[2] = std.math.inf(f32);
     try std.testing.expectError(error.InvalidGltf, writeAlloc(std.testing.allocator, &options, parsed.data, &failure));
     try std.testing.expectEqualSlices(failure_.Frame, &.{.{ .call = .write, .rule = .number_not_finite }}, failure.frames());
+}
+
+test "the writers are declared to refuse with what they return, and nothing else" {
+    try expectSame(SerializeError, @TypeOf(serialize));
+    try expectSame(WriteError, @TypeOf(publish));
+}
+
+/// `Function` returns each error of `Declared`, as its body has it inferred,
+/// and no other.
+fn expectSame(comptime Declared: type, comptime Function: type) !void {
+    const Returned = @typeInfo(@typeInfo(Function).@"fn".return_type.?).error_union.error_set;
+    const declared = @typeInfo(Declared).error_set.error_names.?;
+    const returned = @typeInfo(Returned).error_set.error_names.?;
+    try std.testing.expectEqual(declared.len, returned.len);
+    inline for (declared) |name| try std.testing.expect(comptime named(name, returned));
+}
+
+fn named(name: []const u8, names: []const [:0]const u8) bool {
+    for (names) |other| if (std.mem.eql(u8, name, other)) return true;
+    return false;
+}
+
+test "a document writeFile cannot serialize is refused as its own" {
+    var options = std.mem.zeroes(t.Options);
+    var failure: document.Failure = .{};
+    const parsed = try document.parse(&options, .init("{\"asset\":{\"version\":\"2.0\"},\"materials\":[{\"alphaMode\":\"HASHED\"}]}"), &failure);
+    defer parsed.deinit();
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try std.testing.expectError(error.InvalidGltf, writeFile(std.testing.allocator, std.testing.io, tmp.dir, "out", &options, parsed.data, .none, &failure));
+    try std.testing.expectEqualSlices(failure_.Frame, &.{.{ .call = .write_file, .rule = .value_unknown, .object = .material(0) }}, failure.frames());
 }
