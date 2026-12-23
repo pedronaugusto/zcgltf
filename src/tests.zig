@@ -9,6 +9,7 @@ test {
     _ = @import("access.zig");
     _ = @import("claims.zig");
     _ = @import("indices.zig");
+    _ = @import("index_bounds.zig");
     _ = @import("memory.zig");
     _ = @import("file.zig");
     _ = @import("writer.zig");

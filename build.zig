@@ -107,11 +107,11 @@ pub fn dev(b: *std.Build, tools: type) void {
         // bundles by itself only into a Debug compilation.
         tests.bundle_ubsan_rt = sanitized;
         // The ABI cross-check reads the installed headers translated as
-        // `cgltf_h`: cgltf_write.h includes cgltf.h, so one translation holds
-        // both. On the test module alone, never on the shipped one. No macro
+        // `cgltf_h`: src/cgltf_impl.h includes cgltf_write.h and that
+        // cgltf.h, so one translation holds all. On the test module alone, never on the shipped one. No macro
         // goes with it: no cgltf configuration macro changes a type's layout.
         const headers = lib.getEmittedIncludeTree();
-        const header = b.addTranslateC(.{ .root_source_file = headers.path(b, "cgltf_write.h"), .target = target, .optimize = optimize });
+        const header = b.addTranslateC(.{ .root_source_file = p.path("src/cgltf_impl.h"), .target = target, .optimize = optimize });
         header.addIncludePath(headers);
         tests.root_module.addImport("cgltf_h", header.createModule());
         // Their text, whose notices THIRD-PARTY-NOTICES.txt repeats.

@@ -14,8 +14,11 @@ the map the gate holds):
    order, under Zig names (`cgltf_buffer_view` is `BufferView`), with
    optionals where upstream documents a field as omittable.
 2. **The externs**, `src/c/document.zig`, `access.zig`, `index.zig` and
-   `write.zig`: every function both headers declare, hand-written. `extern`
-   appears nowhere else in the package's own code.
+   `write.zig`: every function both headers declare, hand-written. `impl.zig`
+   has the one function this package adds in C, which `zcgltf.c` does not
+   offer: `cgltf_validate` says that an index is past its elements, and
+   `src/index_bounds.zig` asks it for the numbers to name the accessor.
+   `extern` appears nowhere else in the package's own code.
 3. **The claims**, `src/claims.zig`: whether each view, accessor and node of
    a document is where it says, by checked arithmetic. `validate` and every
    reader go through it before they call cgltf.
@@ -26,8 +29,8 @@ the map the gate holds):
    `zcgltf.c` for the raw surface.
 
 The library is one C translation unit, `src/cgltf_impl.c`, which defines
-`CGLTF_IMPLEMENTATION` and `CGLTF_WRITE_IMPLEMENTATION` and includes
-`cgltf_write.h` once. It is static only: cgltf declares no export macro, so
+`CGLTF_IMPLEMENTATION` and `CGLTF_WRITE_IMPLEMENTATION` and includes the
+headers once. It is static only: cgltf declares no export macro, so
 a shared build would export nothing. The Zig module compiles no C.
 
 zcgltf takes no build option but the target and mode, so two packages that
@@ -131,6 +134,7 @@ which read upstream with a hostile document in mind:
 | `0032` | the parser called a refused allocation of an attribute's name invalid glTF, and a variant of -2 out of memory |
 | `0033` | the parser read `1.5` as 1 under a locale with a decimal comma, and the writer undid a comma but no other decimal point |
 | `0034` | a size past what a `cgltf_size` holds was cut to its low bits on a 32-bit target, and a negative one was 0 |
+| `0035` | `cgltf_validate` read an accessor's indices again for each primitive or sparse accessor that shares them |
 
 ### Moving the pin
 
@@ -330,8 +334,8 @@ Nothing in zcgltf or cgltf is process-wide. cgltf's hooks live in
 The externs and the mirror are hand-written, so nothing in either compiler
 checks that they still agree with the headers, and a `cgltf_size` narrowed
 to `c_int` links cleanly and corrupts. `src/testing/abi.zig` checks it at
-compile time. The development build translates the installed headers
-(`cgltf_h`, on the test module only) and the check walks `src/c/` against
+compile time. The development build translates the installed headers, and
+`src/cgltf_impl.h` over them (`cgltf_h`, on the test module only) and the check walks `src/c/` against
 them by reflection:
 
 - every struct field paired by name with its offset, so two same-sized

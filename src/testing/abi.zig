@@ -413,7 +413,7 @@ fn sweepTheirs(comptime modules: anytype, comptime Header: type) Bound {
         for (@typeInfo(Header).@"struct".decl_names) |name| {
             // Filter by name BEFORE touching the value: translate-c emits
             // `@compileError` declarations for system macros it cannot render.
-            if (!std.mem.startsWith(u8, name, "cgltf_")) continue;
+            if (!std.mem.startsWith(u8, name, "cgltf_") and !std.mem.startsWith(u8, name, "zcgltf_")) continue;
             if (@typeInfo(@TypeOf(@field(Header, name))) != .@"fn") continue;
             found += 1;
             var home: ?type = null;
@@ -451,8 +451,9 @@ fn sweepTheirs(comptime modules: anytype, comptime Header: type) Bound {
 
 test "ABI: src/c/ agrees with cgltf's headers, and binds all of them" {
     @setEvalBranchQuota(8_000_000);
-    const ours = comptime sweepOurs(c.modules, h);
-    const theirs = comptime sweepTheirs(c.modules, h);
+    const modules = c.modules ++ .{@import("../c/impl.zig")};
+    const ours = comptime sweepOurs(modules, h);
+    const theirs = comptime sweepTheirs(modules, h);
     if (ours.drift) |d| @compileError("zcgltf ABI drift: " ++ d);
     if (theirs.drift) |d| @compileError("zcgltf ABI drift: " ++ d);
 
@@ -460,7 +461,7 @@ test "ABI: src/c/ agrees with cgltf's headers, and binds all of them" {
     // functions: the reverse sweep fails on an unbound function, so
     // `functions == theirs` pins completeness exactly.
     try std.testing.expect(ours.counts.types >= 70);
-    try std.testing.expect(ours.counts.functions >= 39);
+    try std.testing.expect(ours.counts.functions >= 40);
     try std.testing.expect(ours.counts.fields >= 340);
     try std.testing.expect(ours.counts.enumerators >= 90);
     try std.testing.expectEqual(ours.counts.functions, theirs.functions);

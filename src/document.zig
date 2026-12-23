@@ -5,6 +5,7 @@ const std = @import("std");
 const aegis = @import("aegis");
 const c = @import("c.zig");
 const claims = @import("claims.zig");
+const index_bounds = @import("index_bounds.zig");
 const span = @import("span.zig");
 const t = c.types;
 const failure_ = @import("failure.zig");
@@ -137,11 +138,16 @@ pub fn decodeUri(uri: [:0]u8) []u8 {
 /// zcgltf's own refusals name the rule and the object, cgltf's neither. What
 /// indices say is checked once the buffers are loaded; sparse ones that do not
 /// strictly increase (glTF 2.0.1 §5.2.2) are taken, the last value winning.
-/// Allocates, and frees, a number for each node through the document's hooks.
+/// Allocates through the document's hooks, and frees.
 pub fn validate(data: *t.Data, failure: *Failure) Error!void {
     try checkClaims(data, failure);
     try checkAlignment(data, failure);
-    try check(failure, .validate, c.document.cgltf_validate(data));
+    const result = c.document.cgltf_validate(data);
+    if (result == .data_too_short) {
+        const past = index_bounds.firstPast(data) catch return failure_.refuse(failure, .validate, .out_of_memory, .none, error.OutOfMemory);
+        if (past) |i| return refuseClaim(failure, error.sparse_index_past_count, .accessor(i));
+    }
+    try check(failure, .validate, result);
 }
 
 /// Refuses what is not where the document says: `DataTooShort` for a span
@@ -154,7 +160,6 @@ fn checkClaims(data: *const t.Data, failure: *Failure) Error!void {
     }
     for (span.of(t.Accessor, data.accessors, data.accessors_count), 0..) |*accessor, i| {
         claims.accessor(accessor) catch |e| return refuseClaim(failure, e, .accessor(i));
-        claims.sparseIndices(accessor) catch |e| return refuseClaim(failure, e, .accessor(i));
     }
     const nodes = span.of(t.Node, data.nodes, data.nodes_count);
     if (nodes.len == 0) return;

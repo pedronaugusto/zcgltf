@@ -100,25 +100,6 @@ fn loaded(view: *const t.BufferView) bool {
     return view.data != null or (view.buffer orelse return false).data != null;
 }
 
-/// Refuses a sparse index that names no element. Asked once `accessor`
-/// passed; nothing to refuse before the indices are loaded.
-pub fn sparseIndices(a: *const t.Accessor) Refusal!void {
-    if (a.is_sparse == 0) return;
-    const sparse = &a.sparse;
-    const all = try bytes(sparse.indices_buffer_view orelse return) orelse return;
-    const size = c.access.cgltf_component_size(sparse.indices_component_type);
-    for (0..sparse.count) |i| {
-        const at = all[sparse.indices_byte_offset + i * size ..]; // in the view: `accessor` passed
-        const index = switch (size) {
-            1 => at[0],
-            2 => std.mem.readInt(u16, at[0..2], .native),
-            4 => std.mem.readInt(u32, at[0..4], .native),
-            else => aegis.assert.never("an index component is 1, 2 or 4 bytes"),
-        };
-        if (index >= a.count) return error.sparse_index_past_count;
-    }
-}
-
 /// Whether the component type is one glTF gives an index.
 pub fn isIndex(component_type: t.ComponentType) bool {
     return switch (component_type) {

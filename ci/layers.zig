@@ -9,6 +9,7 @@ pub const layers: []const gantry.rules.Layer = &.{
         "src/c/access.zig",
         "src/c/index.zig",
         "src/c/write.zig",
+        "src/c/impl.zig",
     } },
     .{ .name = "C surface", .patterns = &.{"src/c.zig"} },
     .{ .name = "refusals and slices", .patterns = &.{ "src/failure.zig", "src/span.zig" } },
@@ -16,6 +17,7 @@ pub const layers: []const gantry.rules.Layer = &.{
     .{ .name = "lifecycle and adapters", .patterns = &.{
         "src/document.zig",
         "src/memory.zig",
+        "src/index_bounds.zig",
     } },
     .{ .name = "readers and writer", .patterns = &.{
         "src/access.zig",

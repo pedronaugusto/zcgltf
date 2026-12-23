@@ -48,6 +48,10 @@ or write memory that was not its own. Each of these is in the 0.2.0 tag:
 - `validate` climbed from every node to its root (`cgltf.h:1749`), as many
   steps as the square of a chain's length, which a document chooses. It
   passes each node once.
+- `validate` read an accessor's indices again for every primitive that uses
+  it (`cgltf.h:1714`), and a view's for every sparse accessor on it
+  (`cgltf.h:1627`), as many reads as the product of the two. Each index is
+  read once for each width and alignment something reads it at.
 - `parse` copied a variant mapping's extras once for each of its variants
   (`cgltf.h:3186`), so 100 KB of JSON allocated 1.25 GB. The entries of one
   mapping share one copy.
@@ -94,8 +98,11 @@ or write memory that was not its own. Each of these is in the 0.2.0 tag:
   given it, through `Data.json`, to find an extension cgltf dropped; 0.2.0's
   did not. A caller who frees or changes that input first sets `data.json` to
   null, and nothing is then found.
-- `validate` allocates, a number for each node, through the hooks the
-  document was parsed with, so it can refuse with `OutOfMemory`.
+- `validate`, and `c.document.cgltf_validate` under it, allocates through the
+  hooks the document was parsed with, by its nodes, its accessors and the
+  indices that share a view, so each can refuse with `OutOfMemory`.
+- `cgltf_validate` refuses a primitive whose index accessor is not one of the
+  document's.
 - `validate` refuses a sparse accessor whose indices or values are
   misaligned, which glTF 2.0.1 §5.3.1 and §5.4 forbid.
 - `parse`, `parseFile`, `loadBuffers`, `loadBufferBase64`, `validate`,

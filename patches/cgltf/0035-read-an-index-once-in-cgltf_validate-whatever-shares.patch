@@ -1,0 +1,353 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Pedro Augusto <16762743+pedronaugusto@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 19:06:45 +0000
+Subject: [PATCH] read an index once in cgltf_validate, whatever shares it
+
+cgltf_validate read an accessor's indices again for each primitive that uses
+it (cgltf.h:1714) and a view's for each sparse accessor on it (1627), so a
+document took time by the product of its primitives, or its accessors, and
+its indices: 4,000 primitives of one accessor in 561 KB read it 4,000 times. The
+runs of indices are now sorted, and those that overlap are read together,
+each index once for each width and alignment it is read at. Validation
+allocates for it, and can return out_of_memory. An index accessor that is not
+the document's own is refused.
+Upstream's master 85cd62382d, read from source 2026-12-23: still there.
+---
+ cgltf.h | 283 +++++++++++++++++++++++++++++++++++++++++++++++++-------
+ 1 file changed, 247 insertions(+), 36 deletions(-)
+
+diff --git a/cgltf.h b/cgltf.h
+index 9581cdb..9cdce80 100644
+--- a/cgltf.h
++++ b/cgltf.h
+@@ -1608,42 +1608,144 @@ static uint16_t cgltf_load_u16(const void* in) { uint16_t v; memcpy(&v, in, size
+ static uint32_t cgltf_load_u32(const void* in) { uint32_t v; memcpy(&v, in, sizeof(v)); return v; }
+ static float cgltf_load_f32(const void* in) { float v; memcpy(&v, in, sizeof(v)); return v; }
+ 
+-static cgltf_size cgltf_calc_index_bound(cgltf_buffer_view* buffer_view, cgltf_size offset, cgltf_component_type component_type, cgltf_size count)
++/* count indices of size bytes each, one after another from data on; bounds[slot] is to be the largest of them. */
++typedef struct cgltf_index_run
+ {
+-	const uint8_t* data = cgltf_buffer_view_data(buffer_view) + offset;
+-	cgltf_size bound = 0;
++	const uint8_t* data;
++	cgltf_size count;
++	cgltf_size size;
++	cgltf_size slot;
++} cgltf_index_run;
+ 
+-	switch (component_type)
++static void cgltf_sort(void* items, cgltf_size count, cgltf_size size, int (*before)(const void*, const void*));
++
++static cgltf_size cgltf_load_index(const uint8_t* at, cgltf_size size)
++{
++	return size == 1 ? *at : size == 2 ? cgltf_load_u16(at) : cgltf_load_u32(at);
++}
++
++/* Whether two runs that overlap have their indices at the same addresses. */
++static int cgltf_index_run_in_step(const cgltf_index_run* a, const cgltf_index_run* b)
++{
++	return a->size == b->size && (uintptr_t)a->data % a->size == (uintptr_t)b->data % b->size;
++}
++
++static int cgltf_index_run_before(const void* a, const void* b)
++{
++	const cgltf_index_run* l = (const cgltf_index_run*)a;
++	const cgltf_index_run* r = (const cgltf_index_run*)b;
++	if (l->size != r->size)
+ 	{
+-	case cgltf_component_type_r_8u:
+-		for (size_t i = 0; i < count; ++i)
++		return l->size < r->size;
++	}
++	if (!cgltf_index_run_in_step(l, r))
++	{
++		return (uintptr_t)l->data % l->size < (uintptr_t)r->data % r->size;
++	}
++	return (uintptr_t)l->data < (uintptr_t)r->data;
++}
++
++/* The largest index of each of count runs that overlap, in the order of their first addresses and ending by end. Goes down from end over each index once, and keeps each until one below it is as large: the largest index of a run is then the farthest one kept that is in it. */
++static cgltf_result cgltf_bound_overlapping_runs(const cgltf_memory_options* memory, const cgltf_index_run* runs, cgltf_size count, const uint8_t* end, cgltf_size* bounds)
++{
++	void* (*memory_alloc)(void*, cgltf_size) = memory->alloc_func ? memory->alloc_func : &cgltf_default_alloc;
++	void (*memory_free)(void*, void*) = memory->free_func ? memory->free_func : &cgltf_default_free;
++	const cgltf_size size = runs[0].size;
++
++	/* those kept differ, so there are no more of them than an index has values */
++	cgltf_size room = (cgltf_size)(end - runs[0].data) / size;
++	if (size < 4 && room > ((cgltf_size)1 << (8 * size)))
++	{
++		room = (cgltf_size)1 << (8 * size);
++	}
++	if (room > SIZE_MAX / sizeof(const uint8_t*))
++	{
++		return cgltf_result_out_of_memory;
++	}
++	const uint8_t** kept = (const uint8_t**)memory_alloc(memory->user_data, room * sizeof(const uint8_t*));
++	if (!kept)
++	{
++		return cgltf_result_out_of_memory;
++	}
++
++	cgltf_size kept_count = 0;
++	const uint8_t* at = end;
++	for (cgltf_size r = count; r > 0; --r)
++	{
++		const cgltf_index_run* run = &runs[r - 1];
++		while (at > run->data)
+ 		{
+-			cgltf_size v = data[i];
+-			bound = bound > v ? bound : v;
++			at -= size;
++			while (kept_count > 0 && cgltf_load_index(kept[kept_count - 1], size) <= cgltf_load_index(at, size))
++			{
++				--kept_count;
++			}
++			kept[kept_count++] = at;
+ 		}
+-		break;
+ 
+-	case cgltf_component_type_r_16u:
+-		for (size_t i = 0; i < count; ++i)
++		/* kept goes down in address: the first below the run's end */
++		const uint8_t* run_end = run->data + run->count * size;
++		cgltf_size low = 0;
++		cgltf_size high = kept_count - 1;
++		while (low < high)
+ 		{
+-			cgltf_size v = cgltf_load_u16(data + i * 2);
+-			bound = bound > v ? bound : v;
++			const cgltf_size middle = low + (high - low) / 2;
++			if (kept[middle] < run_end)
++			{
++				high = middle;
++			}
++			else
++			{
++				low = middle + 1;
++			}
+ 		}
+-		break;
++		bounds[run->slot] = cgltf_load_index(kept[low], size);
++	}
+ 
+-	case cgltf_component_type_r_32u:
+-		for (size_t i = 0; i < count; ++i)
++	memory_free(memory->user_data, (void*)kept);
++	return cgltf_result_success;
++}
++
++/* The largest index of each run, none of them empty. Runs that overlap are read together, so an index is read once and not once for each of them. out_reads is how many were read. */
++static cgltf_result cgltf_bound_index_runs(const cgltf_memory_options* memory, cgltf_index_run* runs, cgltf_size count, cgltf_size* bounds, cgltf_size* out_reads)
++{
++	cgltf_sort(runs, count, sizeof(cgltf_index_run), cgltf_index_run_before);
++
++	*out_reads = 0;
++	for (cgltf_size first = 0, next; first < count; first = next)
++	{
++		const cgltf_index_run* run = &runs[first];
++		const uint8_t* end = run->data + run->count * run->size;
++		int same = 1;
++		for (next = first + 1; next < count && cgltf_index_run_in_step(run, &runs[next]) && (uintptr_t)runs[next].data < (uintptr_t)end; ++next)
+ 		{
+-			cgltf_size v = cgltf_load_u32(data + i * 4);
+-			bound = bound > v ? bound : v;
++			const uint8_t* next_end = runs[next].data + runs[next].count * run->size;
++			same = same && runs[next].data == run->data && next_end == end;
++			end = next_end > end ? next_end : end;
+ 		}
+-		break;
++		*out_reads += (cgltf_size)(end - run->data) / run->size;
+ 
+-	default:
+-		;
++		if (!same)
++		{
++			cgltf_result result = cgltf_bound_overlapping_runs(memory, run, next - first, end, bounds);
++			if (result != cgltf_result_success)
++			{
++				return result;
++			}
++			continue;
++		}
++		cgltf_size bound = 0;
++		for (cgltf_size i = 0; i < run->count; ++i)
++		{
++			const cgltf_size index = cgltf_load_index(run->data + i * run->size, run->size);
++			bound = bound > index ? bound : index;
++		}
++		for (cgltf_size r = first; r < next; ++r)
++		{
++			bounds[runs[r].slot] = bound;
++		}
+ 	}
+-
+-	return bound;
++	return cgltf_result_success;
+ }
+ 
+ /* Whether count elements of element_size bytes, stride bytes apart from offset on, end inside size bytes. No step wraps. */
+@@ -1717,6 +1819,118 @@ static cgltf_result cgltf_validate_ancestors(cgltf_data* data)
+ 	return result;
+ }
+ 
++static cgltf_bool cgltf_is_index(cgltf_component_type component_type)
++{
++	return component_type == cgltf_component_type_r_8u || component_type == cgltf_component_type_r_16u || component_type == cgltf_component_type_r_32u;
++}
++
++/* Where an accessor of the document is in it, or accessors_count for one that is not of it. */
++static cgltf_size cgltf_own_accessor_index(const cgltf_data* data, const cgltf_accessor* accessor)
++{
++	const cgltf_size index = (cgltf_size)((uintptr_t)accessor - (uintptr_t)data->accessors) / sizeof(cgltf_accessor);
++	return index < data->accessors_count ? index : data->accessors_count;
++}
++
++/* Adds the run that bounds[slot] is for, unless it has one, it is empty or its view is not loaded. */
++static void cgltf_add_index_run(cgltf_index_run* runs, cgltf_size* count, cgltf_size* bounds, const cgltf_buffer_view* view, cgltf_size offset, cgltf_size indices, cgltf_component_type component_type, cgltf_size slot)
++{
++	const uint8_t* data = view ? cgltf_buffer_view_data(view) : NULL;
++	if (data && indices > 0 && bounds[slot] == 0)
++	{
++		bounds[slot] = 1;
++		cgltf_index_run* run = &runs[(*count)++];
++		run->data = data + offset;
++		run->count = indices;
++		run->size = cgltf_component_size(component_type);
++		run->slot = slot;
++	}
++}
++
++/* Of accessor i, bounds[2 * i] is the largest index a primitive takes from it and bounds[2 * i + 1] the largest its sparse part has, each 0 where there is none or none is loaded. The accessors are inside their views. */
++static cgltf_result cgltf_index_bounds(const cgltf_data* data, cgltf_size* bounds, cgltf_size* out_reads)
++{
++	void* (*memory_alloc)(void*, cgltf_size) = data->memory.alloc_func ? data->memory.alloc_func : &cgltf_default_alloc;
++	void (*memory_free)(void*, void*) = data->memory.free_func ? data->memory.free_func : &cgltf_default_free;
++
++	*out_reads = 0;
++	if (data->accessors_count == 0)
++	{
++		return cgltf_result_success;
++	}
++	cgltf_index_run* runs = (cgltf_index_run*)memory_alloc(data->memory.user_data, data->accessors_count * 2 * sizeof(cgltf_index_run));
++	if (!runs)
++	{
++		return cgltf_result_out_of_memory;
++	}
++
++	cgltf_size count = 0;
++	memset(bounds, 0, data->accessors_count * 2 * sizeof(cgltf_size));
++	for (cgltf_size i = 0; i < data->accessors_count; ++i)
++	{
++		const cgltf_accessor* accessor = &data->accessors[i];
++		if (accessor->is_sparse && cgltf_is_index(accessor->sparse.indices_component_type))
++		{
++			cgltf_add_index_run(runs, &count, bounds, accessor->sparse.indices_buffer_view, accessor->sparse.indices_byte_offset, accessor->sparse.count, accessor->sparse.indices_component_type, 2 * i + 1);
++		}
++	}
++	for (cgltf_size i = 0; i < data->meshes_count; ++i)
++	{
++		for (cgltf_size j = 0; j < data->meshes[i].primitives_count; ++j)
++		{
++			const cgltf_accessor* indices = data->meshes[i].primitives[j].indices;
++			const cgltf_size at = cgltf_own_accessor_index(data, indices);
++			if (!indices || at == data->accessors_count || !cgltf_is_index(indices->component_type) || indices->stride != cgltf_component_size(indices->component_type))
++			{
++				continue;
++			}
++			cgltf_add_index_run(runs, &count, bounds, indices->buffer_view, indices->offset, indices->count, indices->component_type, 2 * at);
++		}
++	}
++
++	cgltf_result result = cgltf_bound_index_runs(&data->memory, runs, count, bounds, out_reads);
++	memory_free(data->memory.user_data, runs);
++	return result;
++}
++
++/* Refuses a sparse index past its accessor and an index past a primitive's vertices. */
++static cgltf_result cgltf_validate_indices(const cgltf_data* data)
++{
++	void* (*memory_alloc)(void*, cgltf_size) = data->memory.alloc_func ? data->memory.alloc_func : &cgltf_default_alloc;
++	void (*memory_free)(void*, void*) = data->memory.free_func ? data->memory.free_func : &cgltf_default_free;
++
++	cgltf_size* bounds = (cgltf_size*)memory_alloc(data->memory.user_data, data->accessors_count * 2 * sizeof(cgltf_size));
++	if (!bounds)
++	{
++		return cgltf_result_out_of_memory;
++	}
++
++	cgltf_size reads;
++	cgltf_result result = cgltf_index_bounds(data, bounds, &reads);
++	for (cgltf_size i = 0; i < data->accessors_count && result == cgltf_result_success; ++i)
++	{
++		const cgltf_accessor* accessor = &data->accessors[i];
++		if (accessor->is_sparse && cgltf_buffer_view_data(accessor->sparse.indices_buffer_view) && bounds[2 * i + 1] >= accessor->count)
++		{
++			result = cgltf_result_data_too_short;
++		}
++	}
++	for (cgltf_size i = 0; i < data->meshes_count && result == cgltf_result_success; ++i)
++	{
++		for (cgltf_size j = 0; j < data->meshes[i].primitives_count; ++j)
++		{
++			const cgltf_primitive* primitive = &data->meshes[i].primitives[j];
++			const cgltf_accessor* indices = primitive->indices;
++			if (indices && indices->buffer_view && cgltf_buffer_view_data(indices->buffer_view) && bounds[2 * cgltf_own_accessor_index(data, indices)] >= primitive->attributes[0].data->count)
++			{
++				result = cgltf_result_data_too_short;
++			}
++		}
++	}
++
++	memory_free(data->memory.user_data, bounds);
++	return result;
++}
++
+ cgltf_result cgltf_validate(cgltf_data* data)
+ {
+ 	for (cgltf_size i = 0; i < data->buffer_views_count; ++i)
+@@ -1775,13 +1989,6 @@ cgltf_result cgltf_validate(cgltf_data* data)
+ 			CGLTF_ASSERT_IF(sparse->indices_component_type != cgltf_component_type_r_8u &&
+ 							sparse->indices_component_type != cgltf_component_type_r_16u &&
+ 							sparse->indices_component_type != cgltf_component_type_r_32u, cgltf_result_invalid_gltf);
+-
+-			if (cgltf_buffer_view_data(sparse->indices_buffer_view))
+-			{
+-				cgltf_size index_bound = cgltf_calc_index_bound(sparse->indices_buffer_view, sparse->indices_byte_offset, sparse->indices_component_type, sparse->count);
+-
+-				CGLTF_ASSERT_IF(index_bound >= accessor->count, cgltf_result_data_too_short);
+-			}
+ 		}
+ 	}
+ 
+@@ -1831,12 +2038,7 @@ cgltf_result cgltf_validate(cgltf_data* data)
+ 			CGLTF_ASSERT_IF(indices && indices->type != cgltf_type_scalar, cgltf_result_invalid_gltf);
+ 			CGLTF_ASSERT_IF(indices && indices->stride != cgltf_component_size(indices->component_type), cgltf_result_invalid_gltf);
+ 
+-			if (indices && indices->buffer_view && cgltf_buffer_view_data(indices->buffer_view))
+-			{
+-				cgltf_size index_bound = cgltf_calc_index_bound(indices->buffer_view, indices->offset, indices->component_type, indices->count);
+-
+-				CGLTF_ASSERT_IF(index_bound >= first->count, cgltf_result_data_too_short);
+-			}
++			CGLTF_ASSERT_IF(indices && cgltf_own_accessor_index(data, indices) == data->accessors_count, cgltf_result_invalid_gltf);
+ 
+ 			for (cgltf_size k = 0; k < data->meshes[i].primitives[j].mappings_count; ++k)
+ 			{
+@@ -1845,6 +2047,15 @@ cgltf_result cgltf_validate(cgltf_data* data)
+ 		}
+ 	}
+ 
++	if (data->accessors_count > 0)
++	{
++		cgltf_result indexed = cgltf_validate_indices(data);
++		if (indexed != cgltf_result_success)
++		{
++			return indexed;
++		}
++	}
++
+ 	for (cgltf_size i = 0; i < data->nodes_count; ++i)
+ 	{
+ 		if (data->nodes[i].weights && data->nodes[i].mesh)
