@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Pedro Augusto <16762743+pedronaugusto@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 14:08:16 +0000
+Subject: [PATCH] write anisotropyStrength under its name
+
+KHR_materials_anisotropy's property is anisotropyStrength, which the parser
+reads. cgltf_write named it anisotropyFactor (cgltf_write.h:818), so the
+next read had a strength of 0.
+Upstream's master 85cd62382d, read from source 2026-12-23: mended
+at 32457ff, the same way.
+---
+ cgltf_write.h | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/cgltf_write.h b/cgltf_write.h
+index 8e39ac6..0539291 100644
+--- a/cgltf_write.h
++++ b/cgltf_write.h
+@@ -966,7 +966,7 @@ static void cgltf_write_material(cgltf_write_context* context, const cgltf_mater
+ 		{
+ 			cgltf_write_line(context, "\"KHR_materials_anisotropy\": {");
+ 			const cgltf_anisotropy* params = &material->anisotropy;
+-			cgltf_write_floatprop(context, "anisotropyFactor", params->anisotropy_strength, 0.f);
++			cgltf_write_floatprop(context, "anisotropyStrength", params->anisotropy_strength, 0.f);
+ 			cgltf_write_floatprop(context, "anisotropyRotation", params->anisotropy_rotation, 0.f);
+ 			CGLTF_WRITE_TEXTURE_INFO("anisotropyTexture", params->anisotropy_texture);
+ 			cgltf_write_line(context, "}");

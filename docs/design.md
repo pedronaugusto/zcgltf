@@ -119,6 +119,7 @@ which read upstream with a hostile document in mind:
 | `0020` | `cgltf_copy_extras_json` wrote up to two bytes past a destination a little short |
 | `0021` | a mesh's extras had no `data`, which says there are none |
 | `0022` | the writer put a channel's extras where the parser does not read them |
+| `0023` | the writer named `anisotropyStrength` `anisotropyFactor`, which the parser does not read |
 
 ### Moving the pin
 

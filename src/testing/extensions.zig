@@ -1,15 +1,21 @@
 //! A document with extensions and extras at every object that can hold
 //! them, written and parsed again: each extension cgltf does not read comes
-//! back with its name and its JSON, each it reads is there, and one on an
-//! object cgltf keeps none for is refused before a byte is written.
+//! back with its name and its JSON, each it reads with every value it had,
+//! and one on an object cgltf keeps none for is refused before a byte is written.
 const std = @import("std");
 const shakedown = @import("shakedown");
 const zcgltf = @import("../zcgltf.zig");
+const roundtrip = @import("roundtrip.zig");
 const gen = shakedown.gen;
 
 /// An object that holds extensions: the text of a document up to where its
 /// members go, and extensions of it that cgltf reads.
 const Holder = struct { text: []const u8, read: []const []const u8 = &.{} };
+
+/// A texture info, and one with every value of a transform; none of them is
+/// a default, which the writer leaves out.
+const texture = "{\"index\":0,\"texCoord\":1}";
+const moved = "{\"index\":0,\"extensions\":{\"KHR_texture_transform\":{\"offset\":[1,2],\"rotation\":0.5,\"scale\":[2,3],\"texCoord\":1}}}";
 
 const holders = [_]Holder{
     .{ .text = "{\"asset\":{\"version\":\"2.0\"" },
@@ -25,8 +31,16 @@ const holders = [_]Holder{
         "\"KHR_materials_unlit\":{}",
         "\"KHR_materials_ior\":{\"ior\":2}",
         "\"KHR_materials_emissive_strength\":{\"emissiveStrength\":2}",
-        "\"KHR_materials_clearcoat\":{\"clearcoatFactor\":1,\"clearcoatTexture\":{\"index\":0,\"extensions\":{\"KHR_texture_transform\":{\"offset\":[1,2]}}}}",
+        "\"KHR_materials_clearcoat\":{\"clearcoatFactor\":0.5,\"clearcoatRoughnessFactor\":0.25,\"clearcoatTexture\":" ++ moved ++ ",\"clearcoatRoughnessTexture\":" ++ texture ++ ",\"clearcoatNormalTexture\":{\"index\":0,\"scale\":2}}",
         "\"KHR_materials_dispersion\":{\"dispersion\":2}",
+        "\"KHR_materials_anisotropy\":{\"anisotropyStrength\":0.5,\"anisotropyRotation\":0.25,\"anisotropyTexture\":" ++ texture ++ "}",
+        "\"KHR_materials_diffuse_transmission\":{\"diffuseTransmissionFactor\":0.5,\"diffuseTransmissionTexture\":" ++ texture ++ ",\"diffuseTransmissionColorFactor\":[0.5,0.25,0.125],\"diffuseTransmissionColorTexture\":" ++ texture ++ "}",
+        "\"KHR_materials_iridescence\":{\"iridescenceFactor\":0.5,\"iridescenceIor\":1.5,\"iridescenceThicknessMinimum\":200,\"iridescenceThicknessMaximum\":300,\"iridescenceTexture\":" ++ texture ++ ",\"iridescenceThicknessTexture\":" ++ texture ++ "}",
+        "\"KHR_materials_pbrSpecularGlossiness\":{\"diffuseFactor\":[0.5,0.25,0.125,0.75],\"specularFactor\":[0.5,0.25,0.125],\"glossinessFactor\":0.5,\"diffuseTexture\":" ++ texture ++ ",\"specularGlossinessTexture\":" ++ texture ++ "}",
+        "\"KHR_materials_sheen\":{\"sheenColorFactor\":[0.5,0.25,0.125],\"sheenRoughnessFactor\":0.5,\"sheenColorTexture\":" ++ texture ++ ",\"sheenRoughnessTexture\":" ++ texture ++ "}",
+        "\"KHR_materials_specular\":{\"specularFactor\":0.5,\"specularColorFactor\":[0.5,0.25,0.125],\"specularTexture\":" ++ texture ++ ",\"specularColorTexture\":" ++ texture ++ "}",
+        "\"KHR_materials_transmission\":{\"transmissionFactor\":0.5,\"transmissionTexture\":" ++ texture ++ "}",
+        "\"KHR_materials_volume\":{\"thicknessFactor\":0.5,\"attenuationDistance\":2,\"attenuationColor\":[0.5,0.25,0.125],\"thicknessTexture\":" ++ texture ++ "}",
     } },
     .{ .text = "}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0}", .read = &.{
         "\"KHR_draco_mesh_compression\":{\"bufferView\":0,\"attributes\":{\"POSITION\":0}}",
@@ -86,10 +100,17 @@ fn items(extensions: ?[*]zcgltf.Extension, count: usize) []const zcgltf.Extensio
     return if (extensions) |many| many[0..count] else &.{};
 }
 
+/// The most extensions cgltf reads on one of `holders`.
+const most_read = most: {
+    var most: usize = 0;
+    for (holders) |holder| most = @max(most, holder.read.len);
+    break :most most;
+};
+
 /// What a case puts on one object: which of the extensions cgltf reads,
 /// those it does not, as indices into `payloads`, and its extras.
 const Drawn = struct {
-    read: [5]bool,
+    read: [most_read]bool,
     unread: []const usize,
     extras: ?[]const u8,
     room: [2]usize,
@@ -128,7 +149,7 @@ const extras = [_][]const u8{ "\"text\"", "\"\"", "{\"extensions\":{\"VENDOR_in\
 
 fn comesBackWhole(_: void, case: *shakedown.Case) !void {
     var drawn: [holders.len]Drawn = undefined;
-    var text: [1 << 14]u8 = undefined;
+    var text: [1 << 15]u8 = undefined;
     var w: std.Io.Writer = .fixed(&text);
     for (&drawn, holders, 0..) |*object, holder, i| {
         object.draw(case.source);
@@ -151,7 +172,7 @@ fn comesBackWhole(_: void, case: *shakedown.Case) !void {
     const written = try zcgltf.writeAlloc(gpa, &options, parsed.data, &failure);
     defer gpa.free(written);
     case.note("written: {s}", .{written});
-    try std.testing.expect(try std.json.validate(gpa, written));
+    try roundtrip.expectHolds(gpa, w.buffered(), written);
 
     const again = try zcgltf.parse(&options, .init(written), &failure);
     defer again.deinit();

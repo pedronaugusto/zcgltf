@@ -158,6 +158,8 @@ or write memory that was not its own. Each of these is in the 0.2.0 tag:
   it is for any other value, and is written as such. A mesh's extras have
   their `data`, which was null, and an animation channel's are written in its
   target, where they are read.
+- `KHR_materials_anisotropy`'s strength is written under its name,
+  `anisotropyStrength`; under the one it had, the next read lost it.
 - `FileReader` takes a read that returns nothing for what it is, and reads
   again; a file that ended early is `short`, not `unreadable`.
 
