@@ -14,6 +14,7 @@ parser does not know, or a target with none, is max_enum too; "pointer",
 of KHR_animation_pointer, stays invalid and is written back where the channel
 has that extension.
 Upstream's master 85cd62382d, read from source 2026-12-23: still there.
+This patch does not apply there.
 ---
  cgltf.h       | 20 ++++++++++++-
  cgltf_write.h | 78 ++++++++++++++++++++++++++++++++++++++++-----------

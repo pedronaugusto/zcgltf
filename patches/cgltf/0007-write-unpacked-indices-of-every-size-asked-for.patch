@@ -10,6 +10,7 @@ count as if it had. Both are now written, and a size it does not know returns
 0.
 Upstream's master 85cd62382d, read from source 2026-12-23: changed
 otherwise in 315e048, which writes 1-byte indices and returns 0 for 8-byte.
+This patch does not apply there.
 ---
  cgltf.h | 14 +++++++++++++-
  1 file changed, 13 insertions(+), 1 deletion(-)

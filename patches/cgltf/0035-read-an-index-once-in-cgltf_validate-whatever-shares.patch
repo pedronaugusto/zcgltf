@@ -12,6 +12,7 @@ each index once for each width and alignment it is read at. Validation
 allocates for it, and can return out_of_memory. An index accessor that is not
 the document's own is refused.
 Upstream's master 85cd62382d, read from source 2026-12-23: still there.
+This patch does not apply there.
 ---
  cgltf.h | 283 +++++++++++++++++++++++++++++++++++++++++++++++++-------
  1 file changed, 247 insertions(+), 36 deletions(-)

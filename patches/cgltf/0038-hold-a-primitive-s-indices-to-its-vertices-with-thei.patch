@@ -13,6 +13,7 @@ parts share bytes are read once each for this, as long as they have no more
 sparse indices between them than the document has bytes; past that the
 document is refused as invalid glTF.
 Upstream's master 85cd62382d, read from source 2026-12-23: still there.
+This patch does not apply there.
 ---
  cgltf.h | 197 +++++++++++++++++++++++++++++++++++++++++++++-----------
  1 file changed, 160 insertions(+), 37 deletions(-)

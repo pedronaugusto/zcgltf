@@ -9,6 +9,7 @@ in 829 KB of JSON, 13 seconds with zcgltf's own climb beside it. A climb now
 stops at a node an earlier one passed, which takes a block of one size_t a
 node from the document's own allocator; refused, it is out_of_memory.
 Upstream's master 85cd62382d, read from source 2026-12-23: still there.
+This patch does not apply there.
 ---
  cgltf.h | 59 ++++++++++++++++++++++++++++++++++++++++++++++++---------
  1 file changed, 50 insertions(+), 9 deletions(-)

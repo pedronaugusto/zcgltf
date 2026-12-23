@@ -7,6 +7,7 @@ cgltf_write left out bufferView.target (cgltf_write.h:583) because a reader
 can infer it. glTF 2.0 has it as a hint at the view's use, which the document
 gave, and the caller was not told it went.
 Upstream's master 85cd62382d, read from source 2026-12-23: still there.
+This patch does not apply there.
 ---
  cgltf_write.h | 2 +-
  1 file changed, 1 insertion(+), 1 deletion(-)

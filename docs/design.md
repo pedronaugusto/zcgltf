@@ -56,7 +56,8 @@ upstream's in the patches and the patched header's elsewhere.
 ### The patches
 
 Applied in this order; each message has its lines, its reason and whether
-upstream's master still has the fault. A fix for each belongs upstream too.
+upstream's master still has the fault, and says so where the patch does not
+apply there after those before it. A fix for each belongs upstream too.
 `src/testing/patches.zig` calls the raw C surface for each from `0003` on,
 since `zcgltf.c`'s callers have only the patches where the idiomatic layer
 refuses first.
@@ -148,9 +149,9 @@ which read upstream with a hostile document in mind:
    then update the table above and the version named in `README.md` and
    `src/zcgltf.zig`.
 2. In a checkout of the new tag, `git am` the series, drop a patch upstream
-   has taken, put what master does about each fault in its message, and write
-   the series again with `git format-patch --no-numbered --zero-commit
-   --no-signature`.
+   has taken, put what master does about each fault in its message, and
+   whether the patch applies there, and write the series again with
+   `git format-patch --no-numbered --zero-commit --no-signature`.
 3. `bay test`. The ABI check refuses any changed layout, signature or
    enumerator, and any function the headers declare that no extern binds.
 4. Re-read "What upstream does" below; the citations make that mechanical.
