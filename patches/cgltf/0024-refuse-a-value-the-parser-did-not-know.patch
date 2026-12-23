@@ -1,0 +1,264 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Pedro Augusto <16762743+pedronaugusto@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 14:08:16 +0000
+Subject: [PATCH] refuse a value the parser did not know
+
+cgltf_write wrote a mode it does not know as -1 and a path or an
+interpolation as "invalid", left out an unknown component type, type, camera,
+light or compression mode, and returned success (cgltf_write.h:375, 912,
+928). The parser took an unknown interpolation for LINEAR, an unknown alpha
+mode for OPAQUE and an unknown filter for none, so nothing could tell. Those
+three, and a buffer view's target, are now their max_enum, and cgltf_write
+returns 0 for any value it has no name for. The path "pointer" of
+KHR_animation_pointer is written back where a channel has that extension.
+Upstream's master 85cd62382d, read from source 2026-12-23: still there.
+---
+ cgltf.h       | 14 ++++++++++-
+ cgltf_write.h | 78 +++++++++++++++++++++++++++++++++++++++++++++++------------
+ 2 files changed, 75 insertions(+), 17 deletions(-)
+
+diff --git a/cgltf.h b/cgltf.h
+index 344f500..50d14a0 100644
+--- a/cgltf.h
++++ b/cgltf.h
+@@ -4869,6 +4869,10 @@ static int cgltf_parse_json_material(cgltf_options* options, jsmntok_t const* to
+ 			{
+ 				out_material->alpha_mode = cgltf_alpha_mode_blend;
+ 			}
++			else
++			{
++				out_material->alpha_mode = cgltf_alpha_mode_max_enum;
++			}
+ 			++i;
+ 		}
+ 		else if (cgltf_json_strcmp(tokens + i, json_chunk, "alphaCutoff") == 0)
+@@ -5175,6 +5179,10 @@ static int cgltf_parse_json_meshopt_compression(cgltf_options* options, jsmntok_
+ 			{
+ 				out_meshopt_compression->filter = cgltf_meshopt_compression_filter_exponential;
+ 			}
++			else
++			{
++				out_meshopt_compression->filter = cgltf_meshopt_compression_filter_max_enum;
++			}
+ 			++i;
+ 		}
+ 		else
+@@ -5246,7 +5254,7 @@ static int cgltf_parse_json_buffer_view(cgltf_options* options, jsmntok_t const*
+ 				type = cgltf_buffer_view_type_indices;
+ 				break;
+ 			default:
+-				type = cgltf_buffer_view_type_invalid;
++				type = cgltf_buffer_view_type_max_enum;
+ 				break;
+ 			}
+ 			out_buffer_view->type = (cgltf_buffer_view_type)type;
+@@ -6092,6 +6100,10 @@ static int cgltf_parse_json_animation_sampler(cgltf_options* options, jsmntok_t
+ 			{
+ 				out_sampler->interpolation = cgltf_interpolation_type_cubic_spline;
+ 			}
++			else
++			{
++				out_sampler->interpolation = cgltf_interpolation_type_max_enum;
++			}
+ 			++i;
+ 		}
+ 		else if (cgltf_json_strcmp(tokens + i, json_chunk, "extras") == 0)
+diff --git a/cgltf_write.h b/cgltf_write.h
+index 0539291..eda7a73 100644
+--- a/cgltf_write.h
++++ b/cgltf_write.h
+@@ -105,6 +105,7 @@ typedef struct {
+ 	uint32_t extension_flags;
+ 	uint32_t required_extension_flags;
+ 	int number_not_finite;
++	int value_unknown;
+ } cgltf_write_context;
+ 
+ #define CGLTF_MIN(a, b) (a < b ? a : b)
+@@ -304,6 +305,16 @@ static void cgltf_write_strprop(cgltf_write_context* context, const char* label,
+ 	}
+ }
+ 
++/* A property whose value is one of a list, or, for a value the parser did not know, no document at all. */
++static void cgltf_write_nameprop(cgltf_write_context* context, const char* label, const char* val)
++{
++	if (!val)
++	{
++		context->value_unknown = 1;
++	}
++	cgltf_write_strprop(context, label, val);
++}
++
+ static void cgltf_write_extras(cgltf_write_context* context, const cgltf_extras* extras)
+ {
+ 	if (extras->data)
+@@ -572,7 +583,12 @@ static void cgltf_write_asset(cgltf_write_context* context, const cgltf_asset* a
+ 
+ static void cgltf_write_primitive(cgltf_write_context* context, const cgltf_primitive* prim)
+ {
+-	cgltf_write_intprop(context, "mode", cgltf_int_from_primitive_type(prim->type), 4);
++	const int mode = cgltf_int_from_primitive_type(prim->type);
++	if (mode < 0)
++	{
++		context->value_unknown = 1;
++	}
++	cgltf_write_intprop(context, "mode", mode, 4);
+ 	CGLTF_WRITE_IDXPROP("indices", prim->indices, context->data->accessors);
+ 	CGLTF_WRITE_IDXPROP("material", prim->material, context->data->materials);
+ 	cgltf_write_line(context, "\"attributes\": {");
+@@ -706,8 +722,11 @@ static void cgltf_write_meshopt_compression(cgltf_write_context* context, const
+ 	cgltf_write_sizeprop(context, "byteLength", compression->size, (cgltf_size)-1);
+ 	cgltf_write_sizeprop(context, "byteStride", compression->stride, (cgltf_size)-1);
+ 	cgltf_write_sizeprop(context, "count", compression->count, (cgltf_size)-1);
+-	cgltf_write_strprop(context, "mode", cgltf_str_from_meshopt_mode(compression->mode));
+-	cgltf_write_strprop(context, "filter", cgltf_str_from_meshopt_filter(compression->filter));
++	cgltf_write_nameprop(context, "mode", cgltf_str_from_meshopt_mode(compression->mode));
++	if (compression->filter != cgltf_meshopt_compression_filter_none)
++	{
++		cgltf_write_nameprop(context, "filter", cgltf_str_from_meshopt_filter(compression->filter));
++	}
+ 	cgltf_write_line(context, "}");
+ }
+ 
+@@ -720,6 +739,10 @@ static void cgltf_write_buffer_view(cgltf_write_context* context, const cgltf_bu
+ 	cgltf_write_sizeprop(context, "byteOffset", view->offset, 0);
+ 	cgltf_write_sizeprop(context, "byteStride", view->stride, 0);
+ 	// NOTE: We skip writing "target" because the spec says its usage can be inferred.
++	if (view->type == cgltf_buffer_view_type_max_enum)
++	{
++		context->value_unknown = 1;
++	}
+ 	cgltf_write_extras(context, &view->extras);
+ 	if (view->has_meshopt_compression || view->extensions_count > 0)
+ 	{
+@@ -989,7 +1012,10 @@ static void cgltf_write_material(cgltf_write_context* context, const cgltf_mater
+ 	{
+ 		cgltf_write_floatarrayprop(context, "emissiveFactor", material->emissive_factor, 3);
+ 	}
+-	cgltf_write_strprop(context, "alphaMode", cgltf_str_from_alpha_mode(material->alpha_mode));
++	if (material->alpha_mode != cgltf_alpha_mode_opaque)
++	{
++		cgltf_write_nameprop(context, "alphaMode", cgltf_str_from_alpha_mode(material->alpha_mode));
++	}
+ 	cgltf_write_extras(context, &material->extras);
+ 	cgltf_write_line(context, "}");
+ }
+@@ -1064,7 +1090,7 @@ static const char* cgltf_write_str_path_type(cgltf_animation_path_type path_type
+ 	default:
+ 		break;
+ 	}
+-	return "invalid";
++	return NULL;
+ }
+ 
+ static const char* cgltf_write_str_interpolation_type(cgltf_interpolation_type interpolation_type)
+@@ -1080,17 +1106,26 @@ static const char* cgltf_write_str_interpolation_type(cgltf_interpolation_type i
+ 	default:
+ 		break;
+ 	}
+-	return "invalid";
++	return NULL;
+ }
+ 
+-static void cgltf_write_path_type(cgltf_write_context* context, const char *label, cgltf_animation_path_type path_type)
++static void cgltf_write_path_type(cgltf_write_context* context, const char *label, const cgltf_animation_channel* animation_channel)
+ {
+-	cgltf_write_strprop(context, label, cgltf_write_str_path_type(path_type));
++	const char* path = cgltf_write_str_path_type(animation_channel->target_path);
++	/* The one path an extension adds, which the parser has no name for: the extension says what it points to. */
++	for (cgltf_size i = 0; !path && i < animation_channel->extensions_count; ++i)
++	{
++		if (animation_channel->extensions[i].name && strcmp(animation_channel->extensions[i].name, "KHR_animation_pointer") == 0)
++		{
++			path = "pointer";
++		}
++	}
++	cgltf_write_nameprop(context, label, path);
+ }
+ 
+ static void cgltf_write_interpolation_type(cgltf_write_context* context, const char *label, cgltf_interpolation_type interpolation_type)
+ {
+-	cgltf_write_strprop(context, label, cgltf_write_str_interpolation_type(interpolation_type));
++	cgltf_write_nameprop(context, label, cgltf_write_str_interpolation_type(interpolation_type));
+ }
+ 
+ static void cgltf_write_animation_sampler(cgltf_write_context* context, const cgltf_animation_sampler* animation_sampler)
+@@ -1110,7 +1145,7 @@ static void cgltf_write_animation_channel(cgltf_write_context* context, const cg
+ 	CGLTF_WRITE_IDXPROP("sampler", animation_channel->sampler, animation->samplers);
+ 	cgltf_write_line(context, "\"target\": {");
+ 	CGLTF_WRITE_IDXPROP("node", animation_channel->target_node, context->data->nodes);
+-	cgltf_write_path_type(context, "path", animation_channel->target_path);
++	cgltf_write_path_type(context, "path", animation_channel);
+ 	// The parser reads a channel's extensions from its target.
+ 	cgltf_write_extras(context, &animation_channel->extras);
+ 	cgltf_write_kept_extensions_object(context, animation_channel->extensions, animation_channel->extensions_count);
+@@ -1247,13 +1282,23 @@ static void cgltf_write_scene(cgltf_write_context* context, const cgltf_scene* s
+ 	cgltf_write_line(context, "}");
+ }
+ 
++static void cgltf_write_component_type(cgltf_write_context* context, cgltf_component_type component_type)
++{
++	const int type = cgltf_int_from_component_type(component_type);
++	if (type == 0)
++	{
++		context->value_unknown = 1;
++	}
++	cgltf_write_intprop(context, "componentType", type, 0);
++}
++
+ static void cgltf_write_accessor(cgltf_write_context* context, const cgltf_accessor* accessor)
+ {
+ 	cgltf_write_line(context, "{");
+ 	cgltf_write_strprop(context, "name", accessor->name);
+ 	CGLTF_WRITE_IDXPROP("bufferView", accessor->buffer_view, context->data->buffer_views);
+-	cgltf_write_intprop(context, "componentType", cgltf_int_from_component_type(accessor->component_type), 0);
+-	cgltf_write_strprop(context, "type", cgltf_str_from_type(accessor->type));
++	cgltf_write_component_type(context, accessor->component_type);
++	cgltf_write_nameprop(context, "type", cgltf_str_from_type(accessor->type));
+ 	cgltf_size dim = cgltf_dim_from_type(accessor->type);
+ 	cgltf_write_boolprop_optional(context, "normalized", (bool)accessor->normalized, false);
+ 	cgltf_write_sizeprop(context, "byteOffset", accessor->offset, 0);
+@@ -1273,7 +1318,7 @@ static void cgltf_write_accessor(cgltf_write_context* context, const cgltf_acces
+ 		cgltf_write_line(context, "\"indices\": {");
+ 		cgltf_write_sizeprop(context, "byteOffset", accessor->sparse.indices_byte_offset, 0);
+ 		CGLTF_WRITE_IDXPROP("bufferView", accessor->sparse.indices_buffer_view, context->data->buffer_views);
+-		cgltf_write_intprop(context, "componentType", cgltf_int_from_component_type(accessor->sparse.indices_component_type), 0);
++		cgltf_write_component_type(context, accessor->sparse.indices_component_type);
+ 		cgltf_write_line(context, "}");
+ 		cgltf_write_line(context, "\"values\": {");
+ 		cgltf_write_sizeprop(context, "byteOffset", accessor->sparse.values_byte_offset, 0);
+@@ -1289,7 +1334,7 @@ static void cgltf_write_accessor(cgltf_write_context* context, const cgltf_acces
+ static void cgltf_write_camera(cgltf_write_context* context, const cgltf_camera* camera)
+ {
+ 	cgltf_write_line(context, "{");
+-	cgltf_write_strprop(context, "type", cgltf_str_from_camera_type(camera->type));
++	cgltf_write_nameprop(context, "type", cgltf_str_from_camera_type(camera->type));
+ 	if (camera->name)
+ 	{
+ 		cgltf_write_strprop(context, "name", camera->name);
+@@ -1333,7 +1378,7 @@ static void cgltf_write_light(cgltf_write_context* context, const cgltf_light* l
+ 	context->extension_flags |= CGLTF_EXTENSION_FLAG_LIGHTS_PUNCTUAL;
+ 
+ 	cgltf_write_line(context, "{");
+-	cgltf_write_strprop(context, "type", cgltf_str_from_light_type(light->type));
++	cgltf_write_nameprop(context, "type", cgltf_str_from_light_type(light->type));
+ 	if (light->name)
+ 	{
+ 		cgltf_write_strprop(context, "name", light->name);
+@@ -1540,6 +1585,7 @@ cgltf_size cgltf_write(const cgltf_options* options, char* buffer, cgltf_size si
+ 	ctx.extension_flags = 0;
+ 	ctx.required_extension_flags = 0;
+ 	ctx.number_not_finite = 0;
++	ctx.value_unknown = 0;
+ 
+ 	cgltf_write_context* context = &ctx;
+ 
+@@ -1750,7 +1796,7 @@ cgltf_size cgltf_write(const cgltf_options* options, char* buffer, cgltf_size si
+ 
+ 	// snprintf does not include the null terminator in its return value, so be sure to include it
+ 	// in the returned byte count.
+-	return ctx.number_not_finite ? 0 : 1 + ctx.chars_written;
++	return ctx.number_not_finite || ctx.value_unknown ? 0 : 1 + ctx.chars_written;
+ }
+ 
+ #endif /* #ifdef CGLTF_WRITE_IMPLEMENTATION */

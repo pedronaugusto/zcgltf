@@ -120,6 +120,7 @@ which read upstream with a hostile document in mind:
 | `0021` | a mesh's extras had no `data`, which says there are none |
 | `0022` | the writer put a channel's extras where the parser does not read them |
 | `0023` | the writer named `anisotropyStrength` `anisotropyFactor`, which the parser does not read |
+| `0024` | the writer put `-1` or `invalid` for a value the parser did not know, or left it out, and reported success |
 
 ### Moving the pin
 
@@ -213,7 +214,10 @@ which read upstream with a hostile document in mind:
   them in and escapes only what JSON does not take, so a name set or decoded
   by the caller goes in as it is; one decoded name reads as an escape, the
   one with a backslash before one of JSON's escape letters. It refuses a
-  float that is infinite or not a number.
+  float that is infinite or not a number, and a value of one of glTF's lists
+  that the parser did not know (`src/values.zig`), which upstream wrote as -1
+  or `invalid`, or left out. One such value is known by its extension: the
+  path of a channel with `KHR_animation_pointer` is `pointer`.
 - **An extension is written back or the document is refused.** The names in
   `extensionsUsed` and `extensionsRequired` are written as the document has
   them, so a payload left out would make a file that says it has what it has

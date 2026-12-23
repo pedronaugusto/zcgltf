@@ -62,6 +62,13 @@ or write memory that was not its own. Each of these is in the 0.2.0 tag:
 - `writeFile` renames over its destination, so a symbolic link there is
   replaced and not followed. A destination that cannot be opened is
   `IoError`; only a directory that is not there is `FileNotFound`.
+- `writeAlloc` and `writeFile` refuse, as `InvalidGltf` by the rule
+  `value_unknown`, a document with a value of one of glTF's lists that the
+  parser did not know: a primitive's mode 9 was written as -1, an unknown
+  target path as `invalid`, an unknown interpolation as LINEAR.
+- An alpha mode, an interpolation, a buffer view's target or a compressed
+  view's filter that the parser does not know is the enum's `max_enum`, where
+  it was what the document gets by leaving it out.
 - `writeAlloc` and `writeFile` refuse, with `error.ExtensionDropped`, a
   document that had an extension where cgltf keeps none, and wrote the
   document without it before. `writeAlloc` returns `SerializeError`.
@@ -158,6 +165,8 @@ or write memory that was not its own. Each of these is in the 0.2.0 tag:
   it is for any other value, and is written as such. A mesh's extras have
   their `data`, which was null, and an animation channel's are written in its
   target, where they are read.
+- An animation channel's path `pointer`, of `KHR_animation_pointer`, is
+  written back; it became `invalid`.
 - `KHR_materials_anisotropy`'s strength is written under its name,
   `anisotropyStrength`; under the one it had, the next read lost it.
 - `FileReader` takes a read that returns nothing for what it is, and reads

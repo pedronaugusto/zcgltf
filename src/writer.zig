@@ -13,6 +13,7 @@ const t = c.types;
 const document = @import("document.zig");
 const failure_ = @import("failure.zig");
 const extensions = @import("extensions.zig");
+const values = @import("values.zig");
 
 pub const Level = airlock.Level;
 pub const Reached = airlock.Reached;
@@ -141,12 +142,12 @@ fn writeGlb(w: *std.Io.Writer, layout: GlbLayout, json: []const u8, bin: []const
     try w.splatByteAll(0, layout.bin_chunk - bin.len);
 }
 
-/// The document's JSON in a block of `allocator`'s, a string in the JSON form
-/// the document holds it in, with what JSON does not take escaped. A float
-/// that is infinite or not a number is `InvalidGltf`, by the rule
-/// `number_not_finite`. An extension cgltf does not read is written as the
-/// JSON the document had; one that `parse` dropped is `ExtensionDropped`: see
-/// `droppedExtension`.
+/// The document's JSON in a block of `allocator`'s, its strings in the form the
+/// document has them, with what JSON does not take escaped. `InvalidGltf` for a
+/// float with no number (`number_not_finite`) or a value of one of glTF's lists
+/// the parser did not know (`value_unknown`). An extension cgltf does not read
+/// is written as the JSON it was; one that `parse` dropped is
+/// `ExtensionDropped`: see `droppedExtension`.
 pub fn writeAlloc(
     allocator: std.mem.Allocator,
     options: *const t.Options,
@@ -154,6 +155,7 @@ pub fn writeAlloc(
     failure: *document.Failure,
 ) SerializeError![:0]u8 {
     if (droppedExtension(data) != null) return failure_.refuse(failure, .write, .extension_dropped, .none, error.ExtensionDropped);
+    if (values.unknown(data)) |object| return failure_.refuse(failure, .write, .value_unknown, object, error.InvalidGltf);
     const needed = c.write.cgltf_write(options, null, 0, data);
     if (needed == 0) return refuse(failure, .number_not_finite, error.InvalidGltf);
     const buffer = allocator.alloc(u8, needed) catch return refuse(failure, .out_of_memory, error.OutOfMemory);

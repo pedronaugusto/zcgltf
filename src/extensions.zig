@@ -79,7 +79,6 @@ const Walk = struct {
             '"' => {
                 const text = w.string();
                 if (!w.isKey()) {
-                    if (key) |k| if (w.unreadable(k, text)) return "EXT_meshopt_compression";
                     key = null;
                     continue;
                 }
@@ -134,16 +133,6 @@ const Walk = struct {
         const path = w.here() orelse return null;
         if (w.open[w.depth - 1].array or !std.mem.endsWith(u8, path, "/extensions")) return null;
         return path[0 .. path.len - "/extensions".len];
-    }
-
-    /// Whether `value` of `key` is one of a compressed view's that cgltf
-    /// reads as none.
-    fn unreadable(w: *const Walk, key: []const u8, value: []const u8) bool {
-        const path = w.here() orelse return false;
-        if (!std.mem.eql(u8, path, "/bufferViews/extensions/EXT_meshopt_compression")) return false;
-        if (std.mem.eql(u8, key, "mode")) return !oneOf(value, &.{ "ATTRIBUTES", "TRIANGLES", "INDICES" });
-        if (std.mem.eql(u8, key, "filter")) return !oneOf(value, &.{ "NONE", "OCTAHEDRAL", "QUATERNION", "EXPONENTIAL" });
-        return false;
     }
 
     /// The string that starts at the quote here, without its quotes.
@@ -221,7 +210,7 @@ test dropped {
         "{\"materials\":[{\"normalTexture\":{\"index\":0,\"extensions\":{\"KHR_texture_transform\":{\"scale\":[1,2]}}}}]}",
         // A string that says it, and a name that is a value.
         "{\"extensionsUsed\":[\"extensions\"],\"nodes\":[{\"name\":\"extensions\"}]}",
-        "{\"bufferViews\":[{\"extensions\":{\"EXT_meshopt_compression\":{\"mode\":\"TRIANGLES\",\"filter\" : \"NONE\"}}}]}",
+        "{\"bufferViews\":[{\"extensions\":{\"EXT_meshopt_compression\":{\"mode\":\"TRIANGLES\"}}}]}",
     };
     for (takes) |json| try std.testing.expectEqualDeep(none, dropped(json));
     const refuses = [_][2][]const u8{
@@ -230,7 +219,6 @@ test dropped {
         .{ "{\"materials\":[{\"normalTexture\":{\"extensions\":{\"KHR_texture_transform\":{},\"V_b\":{}}}}]}", "V_b" },
         .{ "{\"materials\":[{\"extensions\":{\"V_a\":{},\"KHR_materials_ior\":{\"extensions\":{\"V_b\":1}}}}]}", "V_b" },
         .{ "{\"cameras\":[{\"perspective\":{\"extensions\":{\"KHR_texture_transform\":{}}}}]}", "KHR_texture_transform" },
-        .{ "{\"bufferViews\":[{\"extensions\":{\"EXT_meshopt_compression\":{\"mode\":\"NEWER\"}}}]}", "EXT_meshopt_compression" },
         .{ comptime &repeated("{\"a\":", 20) ++ "{\"extensions\":{\"V_a\":{}}}" ++ repeated("}", 20), "extensions" },
         .{ comptime "{\"" ++ repeated("a", 300) ++ "\":{\"extensions\":{\"V_a\":{}}}}", "extensions" },
     };

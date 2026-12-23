@@ -89,6 +89,10 @@ pub const Rule = enum {
     /// The document holds a float that is infinite or not a number, which
     /// JSON cannot write.
     number_not_finite,
+    /// A value that is one of a list, as a primitive's mode is, is none of
+    /// glTF's: the parser did not know it, so there is nothing to write;
+    /// `object` holds it.
+    value_unknown,
     /// The document's JSON gives an extension to an object cgltf keeps none
     /// for, so what would be written names an extension it lost.
     extension_dropped,
@@ -116,12 +120,16 @@ pub const Object = struct {
     /// Meaningful only when `kind` is not `none`, and 0 when it is.
     index: u64 = 0,
 
-    pub const Kind = enum { none, accessor, buffer, buffer_view, node };
+    pub const Kind = enum { none, accessor, animation, buffer, buffer_view, camera, light, material, mesh, node };
 
     pub const none: Object = .{};
 
     pub fn accessor(index: usize) Object {
         return .{ .kind = .accessor, .index = index };
+    }
+
+    pub fn animation(index: usize) Object {
+        return .{ .kind = .animation, .index = index };
     }
 
     pub fn buffer(index: usize) Object {
@@ -130,6 +138,22 @@ pub const Object = struct {
 
     pub fn bufferView(index: usize) Object {
         return .{ .kind = .buffer_view, .index = index };
+    }
+
+    pub fn camera(index: usize) Object {
+        return .{ .kind = .camera, .index = index };
+    }
+
+    pub fn light(index: usize) Object {
+        return .{ .kind = .light, .index = index };
+    }
+
+    pub fn material(index: usize) Object {
+        return .{ .kind = .material, .index = index };
+    }
+
+    pub fn mesh(index: usize) Object {
+        return .{ .kind = .mesh, .index = index };
     }
 
     pub fn node(index: usize) Object {

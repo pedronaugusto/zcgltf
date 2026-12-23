@@ -2,6 +2,7 @@
 //! JSON it came from is the oracle, so a key the writer misspells, a value
 //! it rounds or a list it leaves out is seen without a line for it here.
 const std = @import("std");
+const zcgltf = @import("../zcgltf.zig");
 
 /// Every value the JSON `source` states is stated by the JSON `written`.
 pub fn expectHolds(gpa: std.mem.Allocator, source: []const u8, written: []const u8) !void {
@@ -62,4 +63,62 @@ test expectHolds {
         "{\"a\":[1,0.1,{\"b\":true}],\"c\":\"d\",\"e\":4294967296}",
     };
     for (changed) |written| try std.testing.expectError(error.Changed, compare(gpa, source, written));
+}
+
+const head = "{\"asset\":{\"version\":\"2.0\"},";
+/// What a channel or a primitive below names.
+const accessor = "\"accessors\":[{\"componentType\":5126,\"count\":1,\"type\":\"SCALAR\"}],";
+
+/// Documents that say what the writer once lost, one kind each.
+const said = [_][]const u8{
+    // A path the parser has no name for.
+    accessor ++ "\"animations\":[{\"samplers\":[{\"input\":0,\"output\":0,\"interpolation\":\"STEP\"}],\"channels\":[{\"sampler\":0,\"target\":{\"path\":\"pointer\",\"extensions\":{\"KHR_animation_pointer\":{\"pointer\":\"/nodes/0/scale\"}}}}]}]",
+};
+
+test "what a document says is said by what is written of it" {
+    const gpa = std.testing.allocator;
+    var options = std.mem.zeroes(zcgltf.Options);
+    options.memory = zcgltf.memoryOptions(&gpa);
+    inline for (said) |body| {
+        var failure: zcgltf.Failure = .{};
+        const parsed = try zcgltf.parse(&options, .init(head ++ body ++ "}"), &failure);
+        defer parsed.deinit();
+        const written = try zcgltf.writeAlloc(gpa, &options, parsed.data, &failure);
+        defer gpa.free(written);
+        try expectHolds(gpa, head ++ body ++ "}", written);
+    }
+}
+
+/// Each value the parser picks by name or number, one it does not know, and
+/// the object that holds it.
+const unknown = [_]struct { []const u8, zcgltf.Object }{
+    .{ accessor ++ "\"meshes\":[{\"primitives\":[{\"mode\":9,\"attributes\":{\"POSITION\":0}}]}]", .mesh(0) },
+    .{ "\"accessors\":[{\"componentType\":5126,\"count\":1,\"type\":\"VEC5\"}]", .accessor(0) },
+    .{ "\"accessors\":[{\"componentType\":5124,\"count\":1,\"type\":\"SCALAR\"}]", .accessor(0) },
+    .{ "\"accessors\":[{\"componentType\":5126,\"count\":1,\"type\":\"SCALAR\",\"sparse\":{\"count\":1,\"indices\":{\"bufferView\":0,\"componentType\":7},\"values\":{\"bufferView\":0}}}],\"bufferViews\":[{\"buffer\":0,\"byteLength\":4}],\"buffers\":[{\"byteLength\":4}]", .accessor(0) },
+    .{ "\"materials\":[{},{\"alphaMode\":\"HASHED\"}]", .material(1) },
+    .{ "\"cameras\":[{\"type\":\"fisheye\"}]", .camera(0) },
+    .{ "\"extensions\":{\"KHR_lights_punctual\":{\"lights\":[{\"type\":\"area\"}]}}", .light(0) },
+    .{ "\"bufferViews\":[{\"buffer\":0,\"byteLength\":4,\"target\":7}],\"buffers\":[{\"byteLength\":4}]", .bufferView(0) },
+    .{ compressed("\"mode\":\"NEWER\""), .bufferView(0) },
+    .{ compressed("\"mode\":\"ATTRIBUTES\",\"filter\":\"NEWER\""), .bufferView(0) },
+    .{ accessor ++ "\"animations\":[{\"samplers\":[{\"input\":0,\"output\":0,\"interpolation\":\"SMOOTH\"}],\"channels\":[]}]", .animation(0) },
+    .{ accessor ++ "\"animations\":[{\"samplers\":[{\"input\":0,\"output\":0}],\"channels\":[{\"sampler\":0,\"target\":{\"path\":\"pointer\"}}]}]", .animation(0) },
+};
+
+fn compressed(comptime how: []const u8) []const u8 {
+    return "\"bufferViews\":[{\"buffer\":0,\"byteLength\":4,\"extensions\":{\"EXT_meshopt_compression\":{\"buffer\":0,\"byteLength\":4,\"byteStride\":4,\"count\":1," ++ how ++ "}}}],\"buffers\":[{\"byteLength\":4}]";
+}
+
+test "a value the parser did not know is refused by the object that holds it, and by the C writer" {
+    var options = std.mem.zeroes(zcgltf.Options);
+    inline for (unknown, 0..) |case, i| {
+        errdefer std.log.err("value {d}", .{i});
+        var failure: zcgltf.Failure = .{};
+        const parsed = try zcgltf.parse(&options, .init(head ++ case[0] ++ "}"), &failure);
+        defer parsed.deinit();
+        try std.testing.expectEqual(@as(usize, 0), zcgltf.c.write.cgltf_write(&options, null, 0, parsed.data));
+        try std.testing.expectError(error.InvalidGltf, zcgltf.writeAlloc(std.testing.allocator, &options, parsed.data, &failure));
+        try std.testing.expectEqualSlices(zcgltf.Frame, &.{.{ .call = .write, .rule = .value_unknown, .object = case[1] }}, failure.frames());
+    }
 }
