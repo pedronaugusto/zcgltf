@@ -506,7 +506,7 @@ pub const Material = extern struct {
 
 /// `cgltf_material_mapping` (`KHR_materials_variants`): one variant of a
 /// mapping. Those of one mapping follow one another and share one copy of its
-/// extras, which `cgltf_free` frees once.
+/// extras, which `cgltf_free` frees once, in whatever order they stand.
 pub const MaterialMapping = extern struct {
     variant: Size,
     material: ?*Material,

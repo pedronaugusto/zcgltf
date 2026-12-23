@@ -16,7 +16,7 @@ Upstream's master 85cd62382d, read from source 2026-12-23: both still there.
  2 files changed, 26 insertions(+), 8 deletions(-)
 
 diff --git a/cgltf.h b/cgltf.h
-index 3fb1d9b..68a6051 100644
+index 81e1c63..81a4ae7 100644
 --- a/cgltf.h
 +++ b/cgltf.h
 @@ -1000,7 +1000,21 @@ static const uint32_t GlbMagicBinChunk = 0x004E4942;

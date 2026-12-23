@@ -6,22 +6,88 @@ Subject: [PATCH] keep one copy of a variant mapping's extras
 The parser makes an entry of each variant a mapping names and copied the
 mapping's extras into every one (cgltf.h:3186), so a document of 100 KB, half
 of it extras and half variants, allocated 1.25 GB. The entries of a mapping
-now point to one copy, which cgltf_free frees once.
+now point to one copy. cgltf_free sorts the entries by it first, so that it
+frees each copy once whatever order a caller has put them in.
 Upstream's master 85cd62382d, read from source 2026-12-23: still there.
 ---
- cgltf.h | 15 +++++++++++++--
- 1 file changed, 13 insertions(+), 2 deletions(-)
+ cgltf.h | 64 ++++++++++++++++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 61 insertions(+), 3 deletions(-)
 
 diff --git a/cgltf.h b/cgltf.h
-index 6038813..892f337 100644
+index 6038813..17e2300 100644
 --- a/cgltf.h
 +++ b/cgltf.h
-@@ -2047,7 +2047,12 @@ void cgltf_free(cgltf_data* data)
+@@ -582,7 +582,7 @@ typedef struct cgltf_material_mapping
+ {
+ 	cgltf_size variant;
+ 	cgltf_material* material;
+-	cgltf_extras extras;
++	cgltf_extras extras; /* one copy for all the variants of a mapping: cgltf_free frees each once, in whatever order they stand */
+ } cgltf_material_mapping;
  
+ typedef struct cgltf_morph_target {
+@@ -1954,6 +1954,52 @@ static void cgltf_free_extensions(cgltf_data* data, cgltf_extension* extensions,
+ 	data->memory.free_func(data->memory.user_data, extensions);
+ }
+ 
++static void cgltf_swap(uint8_t* a, uint8_t* b, cgltf_size size)
++{
++	for (cgltf_size i = 0; i < size; ++i)
++	{
++		const uint8_t kept = a[i];
++		a[i] = b[i];
++		b[i] = kept;
++	}
++}
++
++static void cgltf_sift(uint8_t* items, cgltf_size at, cgltf_size count, cgltf_size size, int (*before)(const void*, const void*))
++{
++	for (cgltf_size child = 2 * at + 1; child < count; at = child, child = 2 * at + 1)
++	{
++		if (child + 1 < count && before(items + child * size, items + (child + 1) * size))
++		{
++			++child;
++		}
++		if (!before(items + at * size, items + child * size))
++		{
++			return;
++		}
++		cgltf_swap(items + at * size, items + child * size, size);
++	}
++}
++
++/* A heap sort: it takes count * log(count) steps whatever the order, which qsort does not promise. */
++static void cgltf_sort(void* items, cgltf_size count, cgltf_size size, int (*before)(const void*, const void*))
++{
++	uint8_t* bytes = (uint8_t*)items;
++	for (cgltf_size i = count / 2; i > 0; --i)
++	{
++		cgltf_sift(bytes, i - 1, count, size, before);
++	}
++	for (cgltf_size left = count; left > 1; --left)
++	{
++		cgltf_swap(bytes, bytes + (left - 1) * size, size);
++		cgltf_sift(bytes, 0, left - 1, size, before);
++	}
++}
++
++static int cgltf_mapping_before(const void* a, const void* b)
++{
++	return (uintptr_t)((const cgltf_material_mapping*)a)->extras.data < (uintptr_t)((const cgltf_material_mapping*)b)->extras.data;
++}
++
+ void cgltf_free(cgltf_data* data)
+ {
+ 	if (!data)
+@@ -2045,9 +2091,15 @@ void cgltf_free(cgltf_data* data)
+ 				data->memory.free_func(data->memory.user_data, data->meshes[i].primitives[j].draco_mesh_compression.attributes);
+ 			}
+ 
++			/* the variants of one mapping share its extras: sorted, those that do are neighbours */
++			cgltf_sort(data->meshes[i].primitives[j].mappings, data->meshes[i].primitives[j].mappings_count, sizeof(cgltf_material_mapping), cgltf_mapping_before);
  			for (cgltf_size k = 0; k < data->meshes[i].primitives[j].mappings_count; ++k)
  			{
 -				cgltf_free_extras(data, &data->meshes[i].primitives[j].mappings[k].extras);
-+				/* the variants of one mapping share its extras */
 +				const cgltf_material_mapping* mapping = &data->meshes[i].primitives[j].mappings[k];
 +				if (k + 1 == data->meshes[i].primitives[j].mappings_count || mapping[1].extras.data != mapping->extras.data)
 +				{
@@ -30,7 +96,7 @@ index 6038813..892f337 100644
  			}
  
  			data->memory.free_func(data->memory.user_data, data->meshes[i].primitives[j].mappings);
-@@ -3316,6 +3321,7 @@ static int cgltf_parse_json_material_mapping_data(cgltf_options* options, jsmnto
+@@ -3316,6 +3368,7 @@ static int cgltf_parse_json_material_mapping_data(cgltf_options* options, jsmnto
  
  		if (out_mappings)
  		{
@@ -38,7 +104,7 @@ index 6038813..892f337 100644
  			for (int k = 0; k < tokens[variants_tok].size; ++k)
  			{
  				int variant = cgltf_json_to_int(&tokens[variants_tok + 1 + k], json_chunk);
-@@ -3325,7 +3331,12 @@ static int cgltf_parse_json_material_mapping_data(cgltf_options* options, jsmnto
+@@ -3325,7 +3378,12 @@ static int cgltf_parse_json_material_mapping_data(cgltf_options* options, jsmnto
  				out_mappings[*offset].material = CGLTF_PTRINDEX(cgltf_material, material);
  				out_mappings[*offset].variant = variant;
  

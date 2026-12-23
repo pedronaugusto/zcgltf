@@ -13,7 +13,7 @@ Upstream's master 85cd62382d, read from source 2026-12-23: still there.
  1 file changed, 35 insertions(+), 57 deletions(-)
 
 diff --git a/cgltf.h b/cgltf.h
-index 68a6051..509ec8d 100644
+index 81a4ae7..9581cdb 100644
 --- a/cgltf.h
 +++ b/cgltf.h
 @@ -929,7 +929,7 @@ cgltf_size cgltf_animation_channel_index(const cgltf_animation* animation, const
@@ -35,7 +35,7 @@ index 68a6051..509ec8d 100644
  #ifndef CGLTF_VALIDATE_ENABLE_ASSERTS
  #define CGLTF_VALIDATE_ENABLE_ASSERTS 0
  #endif
-@@ -2852,7 +2849,6 @@ cgltf_size cgltf_accessor_unpack_indices(const cgltf_accessor* accessor, void* o
+@@ -2899,7 +2896,6 @@ cgltf_size cgltf_accessor_unpack_indices(const cgltf_accessor* accessor, void* o
  #define CGLTF_ERROR_LEGACY -3
  
  #define CGLTF_CHECK_TOKTYPE(tok_, type_) if ((tok_).type != (type_)) { return CGLTF_ERROR_JSON; }
@@ -43,7 +43,7 @@ index 68a6051..509ec8d 100644
  #define CGLTF_CHECK_KEY(tok_) if ((tok_).type != JSMN_STRING || (tok_).size == 0) { return CGLTF_ERROR_JSON; } /* checking size for 0 verifies that a value follows the key */
  
  #define CGLTF_PTRINDEX(type, idx) (type*)((cgltf_size)idx + 1)
-@@ -2877,15 +2873,28 @@ static int cgltf_json_to_int(jsmntok_t const* tok, const uint8_t* json_chunk)
+@@ -2924,15 +2920,28 @@ static int cgltf_json_to_int(jsmntok_t const* tok, const uint8_t* json_chunk)
  	return CGLTF_ATOI(tmp);
  }
  
@@ -80,7 +80,7 @@ index 68a6051..509ec8d 100644
  }
  
  static cgltf_float cgltf_json_to_float(jsmntok_t const* tok, const uint8_t* json_chunk)
-@@ -3711,9 +3720,7 @@ static int cgltf_parse_json_accessor_sparse(jsmntok_t const* tokens, int i, cons
+@@ -3758,9 +3767,7 @@ static int cgltf_parse_json_accessor_sparse(jsmntok_t const* tokens, int i, cons
  
  		if (cgltf_json_strcmp(tokens+i, json_chunk, "count") == 0)
  		{
@@ -91,7 +91,7 @@ index 68a6051..509ec8d 100644
  		}
  		else if (cgltf_json_strcmp(tokens+i, json_chunk, "indices") == 0)
  		{
-@@ -3735,9 +3742,7 @@ static int cgltf_parse_json_accessor_sparse(jsmntok_t const* tokens, int i, cons
+@@ -3782,9 +3789,7 @@ static int cgltf_parse_json_accessor_sparse(jsmntok_t const* tokens, int i, cons
  				}
  				else if (cgltf_json_strcmp(tokens+i, json_chunk, "byteOffset") == 0)
  				{
@@ -102,7 +102,7 @@ index 68a6051..509ec8d 100644
  				}
  				else if (cgltf_json_strcmp(tokens+i, json_chunk, "componentType") == 0)
  				{
-@@ -3776,9 +3781,7 @@ static int cgltf_parse_json_accessor_sparse(jsmntok_t const* tokens, int i, cons
+@@ -3823,9 +3828,7 @@ static int cgltf_parse_json_accessor_sparse(jsmntok_t const* tokens, int i, cons
  				}
  				else if (cgltf_json_strcmp(tokens+i, json_chunk, "byteOffset") == 0)
  				{
@@ -113,7 +113,7 @@ index 68a6051..509ec8d 100644
  				}
  				else
  				{
-@@ -3828,10 +3831,7 @@ static int cgltf_parse_json_accessor(cgltf_options* options, jsmntok_t const* to
+@@ -3875,10 +3878,7 @@ static int cgltf_parse_json_accessor(cgltf_options* options, jsmntok_t const* to
  		}
  		else if (cgltf_json_strcmp(tokens+i, json_chunk, "byteOffset") == 0)
  		{
@@ -125,7 +125,7 @@ index 68a6051..509ec8d 100644
  		}
  		else if (cgltf_json_strcmp(tokens+i, json_chunk, "componentType") == 0)
  		{
-@@ -3847,9 +3847,7 @@ static int cgltf_parse_json_accessor(cgltf_options* options, jsmntok_t const* to
+@@ -3894,9 +3894,7 @@ static int cgltf_parse_json_accessor(cgltf_options* options, jsmntok_t const* to
  		}
  		else if (cgltf_json_strcmp(tokens+i, json_chunk, "count") == 0)
  		{
@@ -136,7 +136,7 @@ index 68a6051..509ec8d 100644
  		}
  		else if (cgltf_json_strcmp(tokens+i, json_chunk, "type") == 0)
  		{
-@@ -5187,27 +5185,19 @@ static int cgltf_parse_json_meshopt_compression(cgltf_options* options, jsmntok_
+@@ -5234,27 +5232,19 @@ static int cgltf_parse_json_meshopt_compression(cgltf_options* options, jsmntok_
  		}
  		else if (cgltf_json_strcmp(tokens+i, json_chunk, "byteOffset") == 0)
  		{
@@ -168,7 +168,7 @@ index 68a6051..509ec8d 100644
  		}
  		else if (cgltf_json_strcmp(tokens+i, json_chunk, "mode") == 0)
  		{
-@@ -5288,24 +5278,15 @@ static int cgltf_parse_json_buffer_view(cgltf_options* options, jsmntok_t const*
+@@ -5335,24 +5325,15 @@ static int cgltf_parse_json_buffer_view(cgltf_options* options, jsmntok_t const*
  		}
  		else if (cgltf_json_strcmp(tokens+i, json_chunk, "byteOffset") == 0)
  		{
@@ -196,7 +196,7 @@ index 68a6051..509ec8d 100644
  		}
  		else if (cgltf_json_strcmp(tokens+i, json_chunk, "target") == 0)
  		{
-@@ -5420,10 +5401,7 @@ static int cgltf_parse_json_buffer(cgltf_options* options, jsmntok_t const* toke
+@@ -5467,10 +5448,7 @@ static int cgltf_parse_json_buffer(cgltf_options* options, jsmntok_t const* toke
  		}
  		else if (cgltf_json_strcmp(tokens+i, json_chunk, "byteLength") == 0)
  		{

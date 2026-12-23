@@ -437,3 +437,21 @@ test "a parent that is no node of the document is refused, on either side of its
         try std.testing.expectError(error.InvalidGltf, zcgltf.validate(data, &failure));
     }
 }
+
+test "the entries of mappings are freed once in any order a caller puts them" {
+    const body = "\"materials\":[{}],\"meshes\":[{\"primitives\":[{\"attributes\":{},\"extensions\":{\"KHR_materials_variants\":{\"mappings\":[" ++
+        "{\"material\":0,\"variants\":[0,1,3],\"extras\":1},{\"material\":0,\"variants\":[2,4],\"extras\":2},{\"material\":0,\"variants\":[5]}]}}}]}]";
+    // Every order of the six entries. The allocator of `parsed` fails the
+    // test on a copy freed twice and on one never freed.
+    for (0..6 * 5 * 4 * 3 * 2) |order| {
+        const document = try parsed(body);
+        defer document.deinit();
+        const mappings = document.data.meshes.?[0].primitives.?[0].mappings.?[0..6];
+        var rest = order;
+        for (0..mappings.len) |i| {
+            const left = mappings.len - i;
+            std.mem.swap(@TypeOf(mappings[0]), &mappings[i], &mappings[i + rest % left]);
+            rest /= left;
+        }
+    }
+}

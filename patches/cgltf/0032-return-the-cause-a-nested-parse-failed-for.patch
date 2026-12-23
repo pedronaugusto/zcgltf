@@ -15,10 +15,10 @@ Upstream's master 85cd62382d, read from source 2026-12-23: both still there
  1 file changed, 2 insertions(+), 2 deletions(-)
 
 diff --git a/cgltf.h b/cgltf.h
-index 892f337..3fb1d9b 100644
+index 17e2300..81e1c63 100644
 --- a/cgltf.h
 +++ b/cgltf.h
-@@ -3087,7 +3087,7 @@ static int cgltf_parse_json_attribute_list(cgltf_options* options, jsmntok_t con
+@@ -3134,7 +3134,7 @@ static int cgltf_parse_json_attribute_list(cgltf_options* options, jsmntok_t con
  		i = cgltf_parse_json_string(options, tokens, i, json_chunk, &(*out_attributes)[j].name);
  		if (i < 0)
  		{
@@ -27,7 +27,7 @@ index 892f337..3fb1d9b 100644
  		}
  
  		cgltf_parse_attribute_type((*out_attributes)[j].name, &(*out_attributes)[j].type, &(*out_attributes)[j].index);
-@@ -3326,7 +3326,7 @@ static int cgltf_parse_json_material_mapping_data(cgltf_options* options, jsmnto
+@@ -3373,7 +3373,7 @@ static int cgltf_parse_json_material_mapping_data(cgltf_options* options, jsmnto
  			{
  				int variant = cgltf_json_to_int(&tokens[variants_tok + 1 + k], json_chunk);
  				if (variant < 0)
