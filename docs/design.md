@@ -41,7 +41,7 @@ only into a compilation that is itself sanitized.
 |---|---|
 | Source | <https://github.com/jkuhlmann/cgltf> |
 | Tag | `v1.15`, the newest release (GitHub, 2025-02-09; read 2026-12-21) |
-| License | MIT; its inlined jsmn tokenizer is MIT too |
+| License | MIT, Johannes Kuhlmann; its writer MIT, Philip Rideout; its inlined jsmn tokenizer MIT, Serge Zaitsev. `THIRD-PARTY-NOTICES.txt` has the three notices |
 
 `build.zig.zon` pins cgltf by commit and hash, and the build compiles that
 tree with the series in `patches/cgltf` applied and nothing else. retrofit

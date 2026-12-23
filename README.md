@@ -129,5 +129,7 @@ installed headers, the examples, and one run of the bench. `bay dev bench` runs 
 
 ## Licence
 
-MIT, see [LICENSE](LICENSE). cgltf is MIT, copyright Johannes
-Kuhlmann; its inlined jsmn JSON tokenizer is MIT, copyright Serge Zaitsev.
+MIT, see [LICENSE](LICENSE). cgltf is MIT, copyright Johannes Kuhlmann; its
+writer is MIT, copyright Philip Rideout; its inlined jsmn JSON tokenizer is
+MIT, copyright Serge Zaitsev. A binary that links zcgltf contains all three:
+ship [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) with it.

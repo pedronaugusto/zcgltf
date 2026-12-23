@@ -9,6 +9,7 @@
         "src",
         "patches",
         "LICENSE",
+        "THIRD-PARTY-NOTICES.txt",
         "README.md",
         "CHANGELOG.md",
     },

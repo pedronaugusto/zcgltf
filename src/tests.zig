@@ -19,6 +19,7 @@ test {
     _ = @import("testing/faults.zig");
     _ = @import("testing/fuzz.zig");
     _ = @import("testing/layout.zig");
+    _ = @import("testing/notices.zig");
     _ = @import("testing/patches.zig");
     _ = @import("testing/roundtrip.zig");
     _ = @import("testing/write.zig");

@@ -131,6 +131,8 @@ or write memory that was not its own. Each of these is in the 0.2.0 tag:
   or a type glTF does not define, a node that is its own ancestor. The errors
   are the ones cgltf gave for them.
 - `NodeError`.
+- `THIRD-PARTY-NOTICES.txt`, the notices of cgltf, of its writer, whose
+  author the documents did not name, and of jsmn, for whoever ships a binary.
 - `droppedExtension`, the name of an extension a document had and cgltf did
   not keep, and `SerializeError`, what `writeAlloc` refuses with.
 

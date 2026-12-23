@@ -6,7 +6,8 @@
   "test_dependencies": ["shakedown", "airlock.testing", "cgltf_h"],
   "binary": ["patches/**"],
   "shipped": {
-    "patches": "the patches over cgltf, which build() applies to the upstream it compiles"
+    "patches": "the patches over cgltf, which build() applies to the upstream it compiles",
+    "THIRD-PARTY-NOTICES.txt": "the notices a program that links the library has to carry, for whoever ships one"
   },
   "docs": {
     "zig build docs -- usage": {

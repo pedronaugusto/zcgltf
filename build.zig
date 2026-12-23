@@ -114,6 +114,8 @@ pub fn dev(b: *std.Build, tools: type) void {
         const header = b.addTranslateC(.{ .root_source_file = headers.path(b, "cgltf_write.h"), .target = target, .optimize = optimize });
         header.addIncludePath(headers);
         tests.root_module.addImport("cgltf_h", header.createModule());
+        // Their text, whose notices THIRD-PARTY-NOTICES.txt repeats.
+        for ([_][]const u8{ "cgltf.h", "cgltf_write.h" }) |name| tests.root_module.addAnonymousImport(name, .{ .root_source_file = headers.path(b, name) });
         const run = b.addRunArtifact(tests);
         // The tests read the checked-in asset by its path from the package.
         run.setCwd(p.path("."));
