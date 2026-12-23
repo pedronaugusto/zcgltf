@@ -52,10 +52,11 @@ upstream's in the patches and the patched header's elsewhere.
 
 ### The patches
 
-Fifteen, applied in this order; each message has its lines and its reason. A
-fix for each belongs upstream too. `src/testing/patches.zig` calls the raw C
-surface for each from `0003` on, since `zcgltf.c`'s callers have only the
-patches where the idiomatic layer refuses first.
+Applied in this order; each message has its lines, its reason and whether
+upstream's master still has the fault. A fix for each belongs upstream too.
+`src/testing/patches.zig` calls the raw C surface for each from `0003` on,
+since `zcgltf.c`'s callers have only the patches where the idiomatic layer
+refuses first.
 
 **`0001`, the attribute count.** Upstream's
 `cgltf_parse_json_attribute_list` stores a list's count before allocating
@@ -68,8 +69,7 @@ Measured 2026-10-25 on Windows, by the every-fault sweep in
 `src/testing/faults.zig`: unpatched, all four runs (two documents, the C
 built with and without the sanitizer) crash at `cgltf.h:1910`, the sanitized
 build with "member access within null pointer of type 'cgltf_attribute'".
-Patched, every run passes. Upstream's master, `85cd62382d` (its last commit
-2026-02-02, read 2026-10-25), has the same code.
+Patched, every run passes.
 
 **`0002`, the aligned reads.** Upstream reads every
 multi-byte component through a typed pointer: `cgltf_calc_index_bound`
@@ -90,14 +90,15 @@ address ... for type 'unsigned short'" for a document whose index view
 starts at byte 37 of an aligned heap buffer, and so does a GLB read in place
 from the test binary's data in a release build; `readIndex` on that document
 stops at `cgltf.h:2236`, and the fuzz properties, whose cases start at an odd
-address, stop on a misaligned load too. Patched, all of them pass. Master `85cd62382d`
-has the same reads.
+address, stop on a misaligned load too. Patched, all of them pass.
 
-**`0003` to `0022`**, from the review of 2026-12-22, which read upstream
-with a hostile document in mind:
+The whole series. All from `0003` on come from the review of 2026-12-22,
+which read upstream with a hostile document in mind:
 
 | patch | upstream |
 |---|---|
+| `0001` | a refused allocation of an attribute list left its count set, and `cgltf_free` walked the null list |
+| `0002` | components of two and four bytes were read through typed pointers, at any address |
 | `0003` | a sparse index wrote past the slice `unpack_floats` was given |
 | `0004` | sparse values were read at the base view's stride; glTF 2.0.1 §5.4: "The elements are tightly packed" |
 | `0005` | `cgltf_validate`'s sums and products wrapped, and it read indices before it checked the views they are in |
@@ -125,8 +126,9 @@ with a hostile document in mind:
    then update the table above and the version named in `README.md` and
    `src/zcgltf.zig`.
 2. In a checkout of the new tag, `git am` the series, drop a patch upstream
-   has taken, and write it again with `git format-patch --no-numbered
-   --zero-commit --no-signature`.
+   has taken, put what master does about each fault in its message, and write
+   the series again with `git format-patch --no-numbered --zero-commit
+   --no-signature`.
 3. `bay test`. The ABI check refuses any changed layout, signature or
    enumerator, and any function the headers declare that no extern binds.
 4. Re-read "What upstream does" below; the citations make that mechanical.

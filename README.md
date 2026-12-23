@@ -90,9 +90,9 @@ fetches cgltf itself, pinned by hash.
 - `writeFile` replaces a file atomically at the durability `Level` you ask
   for and returns what the filesystem `Reached`: the destination is the old
   file, or the new one whole.
-- cgltf is upstream's v1.15, pinned by hash, with fifteen patches the build
-  applies exactly or fails: reads and writes past what holds them, sums that
-  wrap, a crash when an allocation is refused, and what the writer lost.
+- cgltf is upstream's v1.15, pinned by hash, with patches the build applies
+  exactly or fails: reads and writes past what holds them, sums that wrap, a
+  crash when an allocation is refused, and what the writer lost.
   [docs/design.md](docs/design.md#the-patches) lists each.
 
 | | |
