@@ -274,8 +274,8 @@ which read upstream with a hostile document in mind:
   - an `alphaCutoff` on a material that is not `MASK`, where it says nothing;
   - `KHR_lights_punctual`, `KHR_materials_variants` or
     `EXT_mesh_gpu_instancing` with nothing in its list, and its name in
-    `extensionsUsed` and `extensionsRequired`: the schemas of the first two
-    (KhronosGroup/glTF, read 2026-12-23) ask for one item at least;
+    `extensionsUsed` and `extensionsRequired`: the schema of each
+    (KhronosGroup/glTF, read 2026-12-23) asks for one item at least;
   - extras on what cgltf keeps no extras for, as below;
   - a value equal to glTF's default, a key glTF does not define, and a
     number's spelling.
