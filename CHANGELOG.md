@@ -108,6 +108,10 @@ or write memory that was not its own. Each of these is in the 0.2.0 tag:
 - `validate` refuses, as `InvalidGltf` by the rule `value_unknown`, a value of
   one of glTF's lists that glTF does not define: a material's `alphaMode`
   "mask", a target path, a sampler's filter or wrap mode.
+- `parse` refuses, as `InvalidGltf`, an index that is negative or no number,
+  and a material's texture with no index (`cgltf.h:2699`). A texture with the
+  index -1, or without one, was a material without the texture, and
+  `"skin":null` was skin 0. An index past an `int` could be another object's.
 - `validate` refuses a sparse accessor whose indices or values are
   misaligned, which glTF 2.0.1 §5.3.1 and §5.4 forbid.
 - `parse`, `parseFile`, `loadBuffers`, `loadBufferBase64`, `validate`,

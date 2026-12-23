@@ -135,6 +135,7 @@ which read upstream with a hostile document in mind:
 | `0033` | the parser read `1.5` as 1 under a locale with a decimal comma, and the writer undid a comma but no other decimal point |
 | `0034` | a size past what a `cgltf_size` holds was cut to its low bits on a 32-bit target, and a negative one was 0 |
 | `0035` | `cgltf_validate` read an accessor's indices again for each primitive or sparse accessor that shares them |
+| `0036` | the parser took an index of -1 for none, `null` for 0 and one past an `int` for another, and a texture without an index for no texture |
 
 ### Moving the pin
 

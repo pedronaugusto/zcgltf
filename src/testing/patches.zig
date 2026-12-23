@@ -456,6 +456,37 @@ test "the entries of mappings are freed once in any order a caller puts them" {
     }
 }
 
+test "an index that is negative or no number is refused wherever one is read, and so is a texture without one" {
+    const accessor = "\"accessors\":[{\"componentType\":5126,\"count\":1,\"type\":\"SCALAR\"}],";
+    // Each with room for one index, and what it is of.
+    const places = [_][2][]const u8{
+        .{ "\"materials\":[{\"normalTexture\":{\"index\":", "}}],\"textures\":[{}]" },
+        .{ "\"materials\":[{\"pbrMetallicRoughness\":{\"baseColorTexture\":{\"texCoord\":1,\"index\":", "}}}],\"textures\":[{}]" },
+        .{ "\"materials\":[{\"extensions\":{\"KHR_materials_clearcoat\":{\"clearcoatTexture\":{\"index\":", "}}}}],\"textures\":[{}]" },
+        .{ "\"textures\":[{\"source\":", "}],\"images\":[{}]" },
+        .{ "\"textures\":[{\"sampler\":", "}],\"samplers\":[{}]" },
+        .{ "\"nodes\":[{\"mesh\":", "}],\"meshes\":[{\"primitives\":[]}]" },
+        .{ "\"nodes\":[{\"skin\":", "}],\"skins\":[{\"joints\":[0]}]" },
+        .{ "\"nodes\":[{\"children\":[", "]}]" },
+        .{ "\"scenes\":[{}],\"scene\":", "" },
+        .{ accessor ++ "\"materials\":[{}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"material\":", "}]}]" },
+        .{ accessor ++ "\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":", "}}]}]" },
+    };
+    inline for (places, 0..) |place, i| {
+        errdefer std.log.err("place {d}", .{i});
+        (try parsed(place[0] ++ "0" ++ place[1])).deinit();
+        inline for (.{ "-1", "-2", "1", "null", "true", "\"0\"", "4294967295", "4294967296" }) |index| {
+            errdefer std.log.err("index {s}", .{index});
+            if (parsed(place[0] ++ index ++ place[1])) |document| {
+                document.deinit();
+                return error.NotRefused;
+            } else |e| try std.testing.expectEqual(error.InvalidGltf, e);
+        }
+    }
+    try std.testing.expectError(error.InvalidGltf, parsed("\"materials\":[{\"normalTexture\":{\"scale\":2}}],\"textures\":[{}]"));
+    try std.testing.expectError(error.InvalidGltf, parsed("\"materials\":[{\"normalTexture\":{}}]"));
+}
+
 test "cgltf puts a document's integer in an enum only where the enum is open" {
     const header = @embedFile("cgltf.h");
     const open = [_][]const u8{ "(cgltf_filter_type)", "(cgltf_wrap_mode)" };

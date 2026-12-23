@@ -1,0 +1,76 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Pedro Augusto <16762743+pedronaugusto@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 20:55:17 +0000
+Subject: [PATCH] refuse an index that is negative or no number, and a texture
+ without one
+
+CGLTF_PTRINDEX adds one to an index, so -1 became the null that says there is
+none (cgltf.h:2699), and what is no number is read as -1 or as 0: a material
+whose texture has the index -1, or has no index, was a material without the
+texture, and "skin": null was skin 0. atoi took a number past an int for
+another. Such an index is now invalid_gltf, as one past the array was.
+Upstream's master 85cd62382d, read from source 2026-12-23: still there.
+---
+ cgltf.h | 25 +++++++++++++++++++++++--
+ 1 file changed, 23 insertions(+), 2 deletions(-)
+
+diff --git a/cgltf.h b/cgltf.h
+index a66471a..299dd4f 100644
+--- a/cgltf.h
++++ b/cgltf.h
+@@ -997,7 +997,13 @@ static const uint32_t GlbMagicBinChunk = 0x004E4942;
+ #define CGLTF_FREE(ptr) free(ptr)
+ #endif
+ #ifndef CGLTF_ATOI
+-#define CGLTF_ATOI(str) atoi(str)
++#define CGLTF_ATOI(str) cgltf_atoi(str)
++static int cgltf_atoi(const char* str)
++{
++	/* atoi says nothing of a number that no int holds: here it is the nearest that one does */
++	const long value = strtol(str, NULL, 10);
++	return value > INT_MAX ? INT_MAX : value < INT_MIN ? INT_MIN : (int)value;
++}
+ #endif
+ #ifndef CGLTF_ATOF
+ #include <locale.h> /* For localeconv */
+@@ -3109,7 +3115,8 @@ cgltf_size cgltf_accessor_unpack_indices(const cgltf_accessor* accessor, void* o
+ #define CGLTF_CHECK_TOKTYPE(tok_, type_) if ((tok_).type != (type_)) { return CGLTF_ERROR_JSON; }
+ #define CGLTF_CHECK_KEY(tok_) if ((tok_).type != JSMN_STRING || (tok_).size == 0) { return CGLTF_ERROR_JSON; } /* checking size for 0 verifies that a value follows the key */
+ 
+-#define CGLTF_PTRINDEX(type, idx) (type*)((cgltf_size)idx + 1)
++/* One more than the index, so that a null is none; a negative one is past every array, and CGLTF_PTRFIXUP refuses it. */
++#define CGLTF_PTRINDEX(type, idx) (type*)cgltf_index_mark(idx)
+ #define CGLTF_PTRFIXUP(var, data, size) if (var) { if ((cgltf_size)var > size) { return CGLTF_ERROR_JSON; } var = &data[(cgltf_size)var-1]; }
+ #define CGLTF_PTRFIXUP_REQ(var, data, size) if (!var || (cgltf_size)var > size) { return CGLTF_ERROR_JSON; } var = &data[(cgltf_size)var-1];
+ 
+@@ -3121,9 +3128,18 @@ static int cgltf_json_strcmp(jsmntok_t const* tok, const uint8_t* json_chunk, co
+ 	return (str_len == name_length) ? strncmp((const char*)json_chunk + tok->start, str, str_len) : 128;
+ }
+ 
++static cgltf_size cgltf_index_mark(int index)
++{
++	return index < 0 ? SIZE_MAX : (cgltf_size)index + 1;
++}
++
+ static int cgltf_json_to_int(jsmntok_t const* tok, const uint8_t* json_chunk)
+ {
+ 	CGLTF_CHECK_TOKTYPE(*tok, JSMN_PRIMITIVE);
++	if (json_chunk[tok->start] != '-' && (json_chunk[tok->start] < '0' || json_chunk[tok->start] > '9'))
++	{
++		return CGLTF_ERROR_JSON; /* null, true or false */
++	}
+ 	char tmp[128];
+ 	int size = (size_t)(tok->end - tok->start) < sizeof(tmp) ? (int)(tok->end - tok->start) : (int)(sizeof(tmp) - 1);
+ 	strncpy(tmp, (const char*)json_chunk + tok->start, size);
+@@ -4309,6 +4325,11 @@ static int cgltf_parse_json_texture_view(cgltf_options* options, jsmntok_t const
+ 		}
+ 	}
+ 
++	if (!out_texture_view->texture)
++	{
++		return CGLTF_ERROR_JSON;
++	}
++
+ 	return i;
+ }
+ 
