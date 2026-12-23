@@ -2,7 +2,8 @@
 //! each allocation cgltf makes through `memoryOptions` refused once, and
 //! each `std.Io` call the `FileReader` makes failed, cut short or canceled
 //! once. Every run either reads the triangle back whole or fails with an
-//! error of the API's own set, and frees everything it allocated.
+//! error of the API's own set, `OutOfMemory` for an allocation, and frees
+//! everything it allocated.
 const std = @import("std");
 const shakedown = @import("shakedown");
 const zcgltf = @import("../zcgltf.zig");
@@ -44,11 +45,9 @@ pub const Load = struct {
         _ = io;
         if (result) |_| {} else |err| {
             // An error of the API's set, and only when a fault was injected.
-            // Upstream reports some refused allocations as `InvalidGltf`
-            // (its string parse returns a JSON error for one), so the error
-            // is not held to be `OutOfMemory`.
-            if (injected == null) return err;
+            const fault = injected orelse return err;
             if (!isApiError(err)) return err;
+            if (fault.call == .alloc and err != error.OutOfMemory) return error.Miscalled;
         }
         if (load.counting.live_bytes != 0) return error.Leaked;
     }
@@ -93,4 +92,27 @@ test "loading from files survives every single fault, and frees everything" {
 test "every kind of object a document holds survives every single fault" {
     const report = try sweep(documents.everything);
     try std.testing.expect(report.steps >= 30);
+}
+
+fn parseOnce(gpa: std.mem.Allocator, document: []const u8) !void {
+    var options = std.mem.zeroes(zcgltf.Options);
+    options.memory = zcgltf.memoryOptions(&gpa);
+    var failure: zcgltf.Failure = .{};
+    const parsed = zcgltf.parse(&options, .init(document), &failure) catch |err| {
+        try std.testing.expect(failure.frames().len != 0);
+        return err;
+    };
+    parsed.deinit();
+}
+
+test "every allocation of a parse refused is out of memory, and leaks nothing" {
+    for ([_][]const u8{ documents.everything, documents.named, documents.triangle_glb }) |document|
+        try std.testing.checkAllAllocationFailures(std.testing.allocator, parseOnce, .{document});
+}
+
+test "a variant that is no index is invalid glTF, whatever number it is" {
+    inline for (.{ "-1", "-2", "-3" }) |variant| {
+        try std.testing.expectError(error.InvalidGltf, parseOnce(std.testing.allocator, "{\"asset\":{\"version\":\"2.0\"},\"meshes\":[{\"primitives\":[{\"attributes\":{},\"extensions\":{" ++
+            "\"KHR_materials_variants\":{\"mappings\":[{\"material\":0,\"variants\":[" ++ variant ++ "]}]}}}]}]}"));
+    }
 }

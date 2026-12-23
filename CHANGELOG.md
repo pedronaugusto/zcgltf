@@ -170,6 +170,9 @@ or write memory that was not its own. Each of these is in the 0.2.0 tag:
   refused write leaves the destination old or new and whole, never torn,
   and every refusal, a short write or a failed sync or rename among them,
   is a frame.
+- `parse` out of memory is `OutOfMemory` at every allocation; the name of an
+  attribute was `InvalidGltf`. A mapping's variant of -2 or -3 is
+  `InvalidGltf`, where it was `OutOfMemory` or `LegacyGltf`.
 - A normalized signed component reads no lower than -1, as glTF 2.0.1 §3.11
   gives it; -128 read as -1.0079.
 - `decodeString` decodes a surrogate pair to its one character, where it

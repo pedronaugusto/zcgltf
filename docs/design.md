@@ -128,6 +128,7 @@ which read upstream with a hostile document in mind:
 | `0029` | the writer cut the bounds of an accessor of integers to 9 digits |
 | `0030` | the writer made a mapping of each variant of one |
 | `0031` | the writer left out an extension whose list is empty |
+| `0032` | the parser called a refused allocation of an attribute's name invalid glTF, and a variant of -2 out of memory |
 
 ### Moving the pin
 

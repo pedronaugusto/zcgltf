@@ -64,6 +64,28 @@ pub const everything =
     \\"byteLength":42,"byteStride":12,"count":3,"mode":"ATTRIBUTES"}}}],
 ++ "\"buffers\":[{\"byteLength\":42," ++ data_uri ++ "}]}";
 
+/// Every string, extras and unread extension the parser copies, each where
+/// it can be: all that `everything` does not make it allocate.
+pub const named = named: {
+    const kept = ",\"extras\":{\"a\":1},\"extensions\":{\"VENDOR_a\":{\"b\":2}}";
+    const all = "\"name\":\"n\"" ++ kept;
+    break :named "{\"asset\":{\"version\":\"2.0\",\"minVersion\":\"2.0\",\"generator\":\"g\",\"copyright\":\"c\"" ++ kept ++ "}," ++
+        "\"extensionsUsed\":[\"VENDOR_a\",\"KHR_lights_punctual\"],\"extensionsRequired\":[\"KHR_lights_punctual\"]," ++
+        "\"extras\":[1],\"extensions\":{\"VENDOR_a\":{},\"KHR_lights_punctual\":{\"lights\":[{\"type\":\"point\",\"name\":\"l\",\"extras\":1}]}," ++
+        "\"KHR_materials_variants\":{\"variants\":[{\"name\":\"v\",\"extras\":1}]}}," ++
+        "\"scenes\":[{\"nodes\":[0]," ++ all ++ "}],\"nodes\":[{\"mesh\":0,\"weights\":[1]," ++ all ++ "}]," ++
+        "\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0,\"_OWN\":0},\"targets\":[{\"POSITION\":0}]" ++ kept ++ "}]," ++
+        "\"weights\":[1],\"name\":\"m\",\"extras\":{\"targetNames\":[\"t\"]},\"extensions\":{\"VENDOR_a\":{}}}]," ++
+        "\"materials\":[{" ++ all ++ "}],\"textures\":[{" ++ all ++ "}],\"samplers\":[{" ++ all ++ "}]," ++
+        "\"images\":[{\"uri\":\"a.png\",\"mimeType\":\"image/png\"," ++ all ++ "}],\"skins\":[{\"joints\":[0]," ++ all ++ "}]," ++
+        "\"cameras\":[{\"type\":\"perspective\",\"perspective\":{\"yfov\":1,\"znear\":1,\"extras\":1}," ++ all ++ "}," ++
+        "{\"type\":\"orthographic\",\"orthographic\":{\"xmag\":1,\"ymag\":1,\"zfar\":2,\"znear\":1,\"extras\":1}}]," ++
+        "\"animations\":[{\"samplers\":[{\"input\":0,\"output\":0" ++ kept ++ "}]," ++
+        "\"channels\":[{\"sampler\":0,\"target\":{\"node\":0,\"path\":\"weights\"" ++ kept ++ "}}]," ++ all ++ "}]," ++
+        "\"accessors\":[{\"componentType\":5126,\"count\":1,\"type\":\"VEC3\"," ++ all ++ "}]," ++
+        "\"bufferViews\":[{\"buffer\":0,\"byteLength\":4," ++ all ++ "}],\"buffers\":[{\"byteLength\":4,\"uri\":\"b\"," ++ all ++ "}]}";
+};
+
 /// The triangle with one byte before its indices, so their view starts at
 /// byte 37: glTF 2.0.1 §3.6.2.4 forbids it, and `validate` refuses it.
 pub const misaligned = sceneAt(37, "{\"byteLength\":43,\"uri\":\"data:application/octet-stream;base64," ++

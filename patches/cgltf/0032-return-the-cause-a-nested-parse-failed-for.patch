@@ -1,0 +1,38 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Pedro Augusto <16762743+pedronaugusto@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 16:42:32 +0000
+Subject: [PATCH] return the cause a nested parse failed for
+
+A refused allocation of an attribute's name was returned as invalid JSON
+(cgltf.h:2944), so a caller heard that the document was at fault when memory
+had run out. The other way round, a negative variant was returned as it stood
+(cgltf.h:3179), and the codes of the parser are negative too: a mapping of
+variant -2 was out_of_memory and of -3 legacy_gltf. Each is now its own cause.
+Upstream's master 85cd62382d, read from source 2026-12-23: both still there
+(cgltf.h:2999, 3234).
+---
+ cgltf.h | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/cgltf.h b/cgltf.h
+index bb7cde9..51b9436 100644
+--- a/cgltf.h
++++ b/cgltf.h
+@@ -3081,7 +3081,7 @@ static int cgltf_parse_json_attribute_list(cgltf_options* options, jsmntok_t con
+ 		i = cgltf_parse_json_string(options, tokens, i, json_chunk, &(*out_attributes)[j].name);
+ 		if (i < 0)
+ 		{
+-			return CGLTF_ERROR_JSON;
++			return i;
+ 		}
+ 
+ 		cgltf_parse_attribute_type((*out_attributes)[j].name, &(*out_attributes)[j].type, &(*out_attributes)[j].index);
+@@ -3320,7 +3320,7 @@ static int cgltf_parse_json_material_mapping_data(cgltf_options* options, jsmnto
+ 			{
+ 				int variant = cgltf_json_to_int(&tokens[variants_tok + 1 + k], json_chunk);
+ 				if (variant < 0)
+-					return variant;
++					return CGLTF_ERROR_JSON;
+ 
+ 				out_mappings[*offset].material = CGLTF_PTRINDEX(cgltf_material, material);
+ 				out_mappings[*offset].variant = variant;
