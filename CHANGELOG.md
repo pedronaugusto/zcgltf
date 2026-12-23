@@ -173,6 +173,9 @@ or write memory that was not its own. Each of these is in the 0.2.0 tag:
 - `parse` out of memory is `OutOfMemory` at every allocation; the name of an
   attribute was `InvalidGltf`. A mapping's variant of -2 or -3 is
   `InvalidGltf`, where it was `OutOfMemory` or `LegacyGltf`.
+- `parse` reads a number whole under any locale. Under one with a decimal
+  comma it read 1.5 as 1, and said nothing (`cgltf.h:2739`). What is written
+  has a point where the locale has a slash too.
 - A normalized signed component reads no lower than -1, as glTF 2.0.1 §3.11
   gives it; -128 read as -1.0079.
 - `decodeString` decodes a surrogate pair to its one character, where it

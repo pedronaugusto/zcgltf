@@ -17,31 +17,45 @@ static const char k_gltf[] =
     "\"scenes\":[{\"nodes\":[0]}],"
     "\"nodes\":[{\"name\":\"root\"}]}";
 
-/* A number is written with a point where the locale's is a comma. Returns 0
- * when it is, or when the machine has no such locale, which is printed. */
-static int check_comma_locale(const cgltf_options* options, cgltf_data* data) {
-    static const char* const names[] = {"de-DE", "de_DE.UTF-8", "de_DE", "fr_FR.UTF-8"};
+/* A number is read and written with a point where the locale has a comma, or
+ * a slash. Returns 0 when it is; prints when the machine has no such locale. */
+static int check_decimal_points(const cgltf_options* options) {
+    static const char* const names[] = {"de-DE", "de_DE.UTF-8", "de_DE", "fa-IR", "fa_IR.UTF-8"};
+    static const char text[] =
+        "{\"asset\":{\"version\":\"2.0\"},\"nodes\":[{\"translation\":[0.5,-1.25e1,3]}]}";
     char json[1024];
     char number[16];
     size_t i;
-    const char* set = NULL;
+    int checked = 0;
+    int bad = 0;
 
-    for (i = 0; !set && i < sizeof(names) / sizeof(names[0]); ++i)
-        set = setlocale(LC_NUMERIC, names[i]);
-    snprintf(number, sizeof(number), "%.1f", 0.5);
-    if (!set || strcmp(number, "0,5") != 0) {
-        setlocale(LC_NUMERIC, "C");
-        printf("no locale with a decimal comma here: not checked\n");
-        return 0;
-    }
-    data->nodes[0].has_translation = 1;
-    data->nodes[0].translation[0] = 0.5f;
-    if (cgltf_write(options, json, sizeof(json), data) == 0 || !strstr(json, "[0.5, 0, 0]")) {
-        fprintf(stderr, "written under a decimal comma: %s\n", json);
-        return 1;
+    for (i = 0; !bad && i < sizeof(names) / sizeof(names[0]); ++i) {
+        cgltf_data* data = NULL;
+        if (!setlocale(LC_NUMERIC, names[i])) continue;
+        snprintf(number, sizeof(number), "%.1f", 0.5);
+        if (strcmp(number, "0.5") == 0) continue;
+        checked = 1;
+        if (cgltf_parse(options, text, sizeof(text) - 1, &data) != cgltf_result_success) {
+            fprintf(stderr, "%s: not parsed\n", names[i]);
+            bad = 1;
+            break;
+        }
+        if (data->nodes[0].translation[0] != 0.5f || data->nodes[0].translation[1] != -12.5f) {
+            fprintf(stderr, "%s: 0.5 and -12.5 read as %g and %g\n", names[i],
+                    data->nodes[0].translation[0], data->nodes[0].translation[1]);
+            bad = 1;
+        }
+        data->nodes[0].translation[0] = 0.5f;
+        data->nodes[0].translation[1] = -12.5f;
+        if (cgltf_write(options, json, sizeof(json), data) == 0 || !strstr(json, "[0.5, -12.5, 3]")) {
+            fprintf(stderr, "%s: written as %s\n", names[i], json);
+            bad = 1;
+        }
+        cgltf_free(data);
     }
     setlocale(LC_NUMERIC, "C");
-    return 0;
+    if (!checked) printf("no locale here has another decimal point: not checked\n");
+    return bad;
 }
 
 int main(void) {
@@ -80,7 +94,7 @@ int main(void) {
         return 1;
     }
 
-    if (check_comma_locale(&options, data) != 0) return 1;
+    if (check_decimal_points(&options) != 0) return 1;
 
     cgltf_free(data);
     printf("zcgltf c smoke test passed\n");

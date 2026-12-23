@@ -1,0 +1,84 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Pedro Augusto <16762743+pedronaugusto@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 17:39:01 +0000
+Subject: [PATCH 33/34] read and write a point whatever the locale's decimal
+ point is
+
+The parser gave atof the JSON as it stood (cgltf.h:2739), and atof reads the
+locale's decimal point: under a locale with a comma 1.5 was read as 1, and so
+was every other fraction cut off. The writer put a point for a comma alone
+(cgltf_write.h:301), and a locale may have a slash or a character of several
+bytes, which made its output no JSON. Both now ask localeconv.
+A CGLTF_ATOF of the caller's own is given the text as before.
+Upstream's master 85cd62382d, read from source 2026-12-23: both still there.
+---
+ cgltf.h       | 16 +++++++++++++++-
+ cgltf_write.h | 18 +++++++++++-------
+ 2 files changed, 26 insertions(+), 8 deletions(-)
+
+diff --git a/cgltf.h b/cgltf.h
+index 51b9436..257ca6b 100644
+--- a/cgltf.h
++++ b/cgltf.h
+@@ -1000,7 +1000,21 @@ static const uint32_t GlbMagicBinChunk = 0x004E4942;
+ #define CGLTF_ATOI(str) atoi(str)
+ #endif
+ #ifndef CGLTF_ATOF
+-#define CGLTF_ATOF(str) atof(str)
++#include <locale.h> /* For localeconv */
++#define CGLTF_ATOF(str) cgltf_atof(str)
++static double cgltf_atof(const char* str)
++{
++	/* atof reads the locale's decimal point, and a number in JSON has a point */
++	const char* point = localeconv()->decimal_point;
++	const char* dot = strchr(str, '.');
++	if (!dot || strcmp(point, ".") == 0)
++	{
++		return atof(str);
++	}
++	char tmp[160];
++	snprintf(tmp, sizeof(tmp), "%.*s%s%s", (int)(dot - str), str, point, dot + 1);
++	return atof(tmp);
++}
+ #endif
+ #ifndef CGLTF_ATOLL
+ #define CGLTF_ATOLL(str) atoll(str)
+diff --git a/cgltf_write.h b/cgltf_write.h
+index 3d3a9a9..3855435 100644
+--- a/cgltf_write.h
++++ b/cgltf_write.h
+@@ -68,6 +68,7 @@ cgltf_size cgltf_write(const cgltf_options* options, char* buffer, cgltf_size si
+ #include <stdlib.h>
+ #include <string.h>
+ #include <float.h>
++#include <locale.h>
+ 
+ #define CGLTF_EXTENSION_FLAG_TEXTURE_TRANSFORM      (1 << 0)
+ #define CGLTF_EXTENSION_FLAG_MATERIALS_UNLIT        (1 << 1)
+@@ -398,16 +399,19 @@ static void cgltf_write_float(cgltf_write_context* context, float val)
+ 		return;
+ 	}
+ 
+-	CGLTF_SPRINTF("%.*g", CGLTF_DECIMAL_DIG, val);
++	char number[64];
++	snprintf(number, sizeof(number), "%.*g", CGLTF_DECIMAL_DIG, val);
+ 
+-	if (context->cursor)
++	/* the locale's decimal point is a comma, a slash, or several bytes */
++	const char* point = localeconv()->decimal_point;
++	char* at = *point && strcmp(point, ".") != 0 ? strstr(number, point) : NULL;
++	if (at)
+ 	{
+-		char *decimal_comma = strchr(context->cursor - context->tmp, ',');
+-		if (decimal_comma)
+-		{
+-			*decimal_comma = '.';
+-		}
++		const char* rest = at + strlen(point);
++		*at = '.';
++		memmove(at + 1, rest, strlen(rest) + 1);
+ 	}
++	CGLTF_SPRINTF("%s", number);
+ }
+ 
+ static void cgltf_write_floatprop(cgltf_write_context* context, const char* label, float val, float def)
