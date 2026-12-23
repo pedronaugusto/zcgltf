@@ -1,7 +1,9 @@
 //! The Zig surface covers the C surface: every extern src/c/ declares has a
 //! caller in the idiomatic layer or a reason in `excused`, and every excuse
 //! names an extern that exists and has none. Whether src/c/ binds all of the
-//! headers is src/testing/abi.zig's question, decided at compile time.
+//! headers is src/testing/abi.zig's question, decided at compile time. The
+//! documents cover the patches the same way: each file of patches/cgltf has a
+//! row in docs/design.md's table, and each row a file.
 const std = @import("std");
 const aegis = @import("aegis");
 const Io = std.Io;
@@ -29,6 +31,12 @@ pub fn main(init: std.process.Init) !u8 {
     try collect(a, io, "src", .called, &called);
     var findings: std.ArrayList(u8) = .empty;
     try judge(a, &excused, declared, called, &findings);
+    var files: Names = .empty;
+    var dir = try Io.Dir.cwd().openDir(io, "patches/cgltf", .{ .iterate = true });
+    defer dir.close(io);
+    var it = dir.iterate();
+    while (try it.next(io)) |entry| try files.put(a, try a.dupe(u8, entry.name[0..@min(entry.name.len, 4)]), {});
+    try pair(a, files, try aegis.own.readFile(io, .cwd(), "docs/design.md", a, .fromRaw(max_file_bytes)), &findings);
     if (findings.items.len == 0) return 0;
     var buffer: [4096]u8 = undefined;
     var stderr = Io.File.stderr().writer(io, &buffer);
@@ -103,6 +111,20 @@ fn judge(a: std.mem.Allocator, excuses: []const Excuse, declared: Names, called:
     }
 }
 
+/// Appends a line for every patch, by its four digits, with no row in the
+/// table of `design`, and for every row with no patch.
+fn pair(a: std.mem.Allocator, files: Names, design: []const u8, findings: *std.ArrayList(u8)) !void {
+    var rows: Names = .empty;
+    defer rows.deinit(a);
+    var lines = std.mem.splitScalar(u8, design, '\n');
+    while (lines.next()) |line| {
+        if (line.len < 9 or !std.mem.startsWith(u8, line, "| `0") or !std.mem.eql(u8, line[7..9], "` ")) continue;
+        try rows.put(a, line[3..7], {});
+    }
+    for (files.keys()) |name| if (!rows.contains(name)) try findings.print(a, "patches/cgltf/{s}: no row in docs/design.md's table\n", .{name});
+    for (rows.keys()) |name| if (!files.contains(name)) try findings.print(a, "docs/design.md: `{s}` has a row and no file in patches/cgltf\n", .{name});
+}
+
 fn isExcused(excuses: []const Excuse, name: []const u8) bool {
     for (excuses) |e| if (std.mem.eql(u8, e.name, name)) return true;
     return false;
@@ -137,4 +159,16 @@ test "an excuse for an extern the layer calls is refused" {
     defer findings.deinit(a);
     try judge(a, &test_excuses, declared, called, &findings);
     try std.testing.expectEqualStrings("cgltf_copy_extras_json: excused, but the idiomatic layer calls it\n", findings.items);
+}
+
+test "a patch needs a row, and a row a patch" {
+    const a = std.testing.allocator;
+    var files: Names = .empty;
+    defer files.deinit(a);
+    try files.put(a, "0001", {});
+    try files.put(a, "0002", {});
+    var findings: std.ArrayList(u8) = .empty;
+    defer findings.deinit(a);
+    try pair(a, files, "**`0002`** in prose\n| patch | upstream |\n| `0001` | a |\n| `0003` | b |\n", &findings);
+    try std.testing.expectEqualStrings("patches/cgltf/0002: no row in docs/design.md's table\ndocs/design.md: `0003` has a row and no file in patches/cgltf\n", findings.items);
 }
