@@ -75,6 +75,9 @@ or write memory that was not its own. Each of these is in the 0.2.0 tag:
 - `parse` refuses, as `InvalidGltf`, what is no number where a number is read
   and what is neither `true` nor `false` where a boolean is: a factor of
   `"1"` was -1, of `null` 0, `NaN` was one, and `doubleSided` of 1 was false.
+- `loadBuffers` refuses, as `InvalidGltf` by the rule `uri_holds_nul`, a
+  buffer whose `uri` has a NUL in it: `a.bin%00.png` opened `a.bin`
+  (`cgltf.h:1308`).
 - `nodeTransformWorld` returns `NodeError![16]f32`: `error.NodesLoop` for a
   node whose parents go round.
 - `loadBuffers` takes no options: it allocates and reads through the hooks

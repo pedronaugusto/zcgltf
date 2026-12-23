@@ -1,0 +1,31 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Pedro Augusto <16762743+pedronaugusto@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 22:58:47 +0000
+Subject: [PATCH] refuse a buffer's uri with a NUL in its percent-encoding
+
+cgltf_load_buffer_file decoded a uri in place and opened it as a C string
+(cgltf.h:1308), so "a.bin%00.png" opened a.bin. It is invalid glTF now.
+Upstream's master 85cd62382d, read from source 2026-12-23: still there.
+---
+ cgltf.h | 8 +++++++-
+ 1 file changed, 7 insertions(+), 1 deletion(-)
+
+diff --git a/cgltf.h b/cgltf.h
+index f3339d4..b4fbf28 100644
+--- a/cgltf.h
++++ b/cgltf.h
+@@ -1322,7 +1322,13 @@ static cgltf_result cgltf_load_buffer_file(const cgltf_options* options, cgltf_s
+ 	cgltf_combine_paths(path, gltf_path, uri);
+ 
+ 	// after combining, the tail of the resulting path is a uri; decode_uri converts it into path
+-	cgltf_decode_uri(path + strlen(path) - strlen(uri));
++	char* name = path + strlen(path) - strlen(uri);
++	if (cgltf_decode_uri(name) != strlen(name))
++	{
++		/* a "%00" would end the name early */
++		memory_free(options->memory.user_data, path);
++		return cgltf_result_invalid_gltf;
++	}
+ 
+ 	void* file_data = NULL;
+ 	cgltf_result result = file_read(&options->memory, &options->file, path, &size, &file_data);

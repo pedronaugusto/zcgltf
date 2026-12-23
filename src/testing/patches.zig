@@ -752,3 +752,20 @@ test "what is no number is refused where one is read, and so is what is no boole
     // No value of JSON's starts like this one.
     try std.testing.expectError(error.InvalidJson, parsed("\"materials\":[{\"doubleSided\":True}]"));
 }
+
+test "a uri with a NUL in its percent-encoding opens no file" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "a.bin", .data = "abcd" });
+    const path = try std.testing.allocator.printSentinel(".zig-cache/tmp/{s}/doc.gltf", .{tmp.sub_path}, 0);
+    defer std.testing.allocator.free(path);
+    var options = std.mem.zeroes(zcgltf.Options);
+    options.memory = zcgltf.memoryOptions(&std.testing.allocator);
+    inline for (.{ "a.bin", "%61.bin", "a.bin%00.png", "a.bin%00", "%00a.bin" }, 0..) |uri, i| {
+        errdefer std.log.err("{s}", .{uri});
+        const document = try parsed("\"buffers\":[{\"byteLength\":4,\"uri\":\"" ++ uri ++ "\"}]");
+        defer document.deinit();
+        const expected: zcgltf.Result = if (i < 2) .success else .invalid_gltf;
+        try std.testing.expectEqual(expected, c.document.cgltf_load_buffers(&options, document.data, path));
+    }
+}

@@ -82,15 +82,47 @@ pub fn parseFile(options: *const t.Options, path: [:0]const u8, failure: *Failur
 /// to `gltf_path` (null forbids file URIs), a URI without its JSON escapes.
 /// It uses the hooks the document was parsed with, which `deinit` frees by.
 /// A claim the data URI cannot encode is refused before upstream allocates it
-/// (cgltf.h:1514, 1325), as the `IoError` it returns afterwards.
+/// (cgltf.h:1514, 1325), as the `IoError` it returns afterwards, and a URI
+/// that names a file up to a NUL as `InvalidGltf`.
 pub fn loadBuffers(data: *t.Data, gltf_path: ?[:0]const u8, failure: *Failure) Error!void {
     for (span.of(t.Buffer, data.buffers, data.buffers_count), 0..) |*buffer, i| {
+        if (holdsNul(buffer)) return failure_.refuse(failure, .load_buffers, .uri_holds_nul, .buffer(i), error.InvalidGltf);
         if (!claimFits(buffer)) return failure_.refuse(failure, .load_buffers, .claim_past_encoding, .buffer(i), error.IoError);
     }
     var options = std.mem.zeroes(t.Options);
     options.memory = data.memory;
     options.file = data.file;
     try check(failure, .load_buffers, c.document.cgltf_load_buffers(&options, data, if (gltf_path) |p| p.ptr else null));
+}
+
+/// Whether the URI a buffer is to be loaded by has a NUL: one of its
+/// characters without the JSON escapes, or in a path a `%00`, whose own
+/// characters may be escapes.
+fn holdsNul(buffer: *const t.Buffer) bool {
+    if (buffer.data != null) return false;
+    var rest: []const u8 = std.mem.span(buffer.uri orelse return false);
+    const path = !std.mem.startsWith(u8, rest, "data:") and !isEscapedData(rest);
+    var last: [3]u8 = @splat(' ');
+    while (rest.len != 0) {
+        var character: u16 = rest[0];
+        var len: usize = 1;
+        if (rest.len >= 6 and std.mem.startsWith(u8, rest, "\\u")) {
+            var unit: [2]u8 = undefined;
+            if (std.fmt.hexToBytes(&unit, rest[2..6])) |_| {
+                character = std.mem.readInt(u16, &unit, .big);
+                len = 6;
+            } else |_| {}
+        } else if (rest.len >= 2 and rest[0] == '\\') {
+            // `\\` and `\/`; the others stand for no part of `%00`
+            character = rest[1];
+            len = 2;
+        }
+        if (character == 0) return true;
+        last = .{ last[1], last[2], std.math.cast(u8, character) orelse ' ' };
+        if (path and std.mem.eql(u8, &last, "%00")) return true;
+        rest = rest[len..];
+    }
+    return false;
 }
 
 /// Whether a buffer's base64 data URI can hold the `byteLength` it claims.
@@ -464,14 +496,21 @@ test "a refusal of cgltf_validate's own has its frame" {
 
 test "a buffer's uri is taken without the escapes JSON has it in" {
     const bytes = [_]u8{ 0xff, 0xff, 0xff, 1, 2, 3 };
-    const Case = struct { uri: []const u8, len: usize = bytes.len, refused: ?Error = null };
+    const Case = struct { uri: []const u8, len: usize = bytes.len, refused: ?Error = null, rule: ?failure_.Rule = null };
     for ([_]Case{
         .{ .uri = "a b/c.bin" },
         .{ .uri = "a\\u0020b\\/c.bin" },
         .{ .uri = "a%20b\\/c\\u002ebin" },
         .{ .uri = "data:application\\/octet-stream;base64,\\/\\/\\/\\/AQID" },
         .{ .uri = "\\u0064\\u0061\\u0074\\u0061\\u003a;base64,////AQID" },
-        .{ .uri = "a b/c.bin\\u0000.png", .refused = error.InvalidGltf },
+        .{ .uri = "a b/c.bin\\u0000.png", .refused = error.InvalidGltf, .rule = .uri_holds_nul },
+        .{ .uri = "a%20b/c.bin%00.png", .refused = error.InvalidGltf, .rule = .uri_holds_nul },
+        .{ .uri = "a%20b/c.bin%%00", .refused = error.InvalidGltf, .rule = .uri_holds_nul },
+        .{ .uri = "a%20b\\/c.bin\\u00250\\u0030", .refused = error.InvalidGltf, .rule = .uri_holds_nul },
+        // What is no NUL: `%2500` is a percent sign and two zeros.
+        .{ .uri = "a b/c.bin%2500", .refused = error.FileNotFound, .rule = .file_not_found },
+        .{ .uri = "data:%00;base64,////AQID" },
+        .{ .uri = "data:\\u0000;base64,////AQID", .refused = error.InvalidGltf, .rule = .uri_holds_nul },
         .{ .uri = "none\\/c.bin", .refused = error.FileNotFound },
         .{ .uri = "http:\\/\\/c.bin", .refused = error.UnknownFormat },
         // Refused before cgltf allocates it.
@@ -493,6 +532,10 @@ test "a buffer's uri is taken without the escapes JSON has it in" {
         defer parsed.deinit();
         if (case.refused) |refused| {
             try std.testing.expectError(refused, loadBuffers(parsed.data, path, &failure));
+            if (case.rule) |rule| try std.testing.expectEqualDeep(
+                failure_.Frame{ .call = .load_buffers, .rule = rule, .object = if (rule == .uri_holds_nul) .buffer(0) else .none },
+                failure.frames()[0],
+            );
         } else {
             try loadBuffers(parsed.data, path, &failure);
             const buffer = &parsed.data.buffers.?[0];

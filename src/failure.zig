@@ -32,6 +32,9 @@ pub const Rule = enum {
     /// A base64 data URI claims more bytes than its text encodes; `object`
     /// is the buffer, or `none` for `loadBufferBase64`'s text.
     claim_past_encoding,
+    /// A buffer's `uri` has a NUL, as the JSON escape `\u0000` or as `%00`,
+    /// where the name of the file would end; `object` is the buffer.
+    uri_holds_nul,
     /// glTF 2.0.1 §3.6.2.4: an accessor's offset into its view is not a
     /// multiple of its component size; `object` is the accessor.
     accessor_offset_misaligned,

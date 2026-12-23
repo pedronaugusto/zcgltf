@@ -140,6 +140,7 @@ which read upstream with a hostile document in mind:
 | `0038` | `cgltf_validate` held a primitive's indices to its vertices without the values of their sparse part |
 | `0039` | the parser took the digits an integer starts with, so `1e3` and `1.5` were 1 |
 | `0040` | the parser cut a number at 127 characters, and read as one what is no number |
+| `0041` | a buffer's `uri` with a `%00` in it named the file before it |
 
 ### Moving the pin
 
