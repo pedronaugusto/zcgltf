@@ -641,3 +641,114 @@ test "wherever an integer is read, it is read as JSON has it or refused" {
         }
     }
 }
+
+fn metallic(number: []const u8) !f32 {
+    var options = std.mem.zeroes(zcgltf.Options);
+    options.memory = zcgltf.memoryOptions(&std.testing.allocator);
+    var failure: zcgltf.Failure = .{};
+    const json = try std.mem.concat(std.testing.allocator, u8, &.{ "{\"asset\":{\"version\":\"2.0\"},\"materials\":[{\"pbrMetallicRoughness\":{\"metallicFactor\":", number, "}}]}" });
+    defer std.testing.allocator.free(json);
+    const document = try zcgltf.parse(&options, .init(json), &failure);
+    defer document.deinit();
+    return document.data.materials.?[0].pbr_metallic_roughness.metallic_factor;
+}
+
+test "a number is read whole, whatever its length" {
+    const zeros = comptime noughts(900);
+    // One and 2^-24 is halfway between two floats, and 2^-53 more between two
+    // doubles, of which the upper is the upper float: a digit past 900 zeros
+    // decides it.
+    const halfway = "1.00000005960464488641292746251565404236316680908203125";
+    const cases = comptime [_]struct { []const u8, f32 }{
+        .{ "1" ++ noughts(127) ++ "e-127", 1 },
+        .{ "0." ++ noughts(130) ++ "25e131", 2.5 },
+        .{ zeros[0..1] ++ "." ++ zeros ++ "1e901", 1 },
+        .{ "1" ++ zeros ++ "e-900", 1 },
+        .{ "-0.0", -0.0 },
+        .{ "1e-400", 0 },
+        .{ "0e400", 0 },
+        .{ "3.4028234663852886e38", std.math.floatMax(f32) },
+        // The next double, and past every float, the largest one.
+        .{ "3.4028234663852889e38", std.math.floatMax(f32) },
+        .{ "3.4028235e38", std.math.floatMax(f32) },
+        .{ "-3.4028235e38", -std.math.floatMax(f32) },
+        .{ "3.4028236e38", std.math.floatMax(f32) },
+        .{ "-3.4028236e38", -std.math.floatMax(f32) },
+        .{ "3.5e38", std.math.floatMax(f32) },
+        .{ "1e39", std.math.floatMax(f32) },
+        .{ "-1e39", -std.math.floatMax(f32) },
+        .{ "1e400", std.math.floatMax(f32) },
+        .{ "-1e99999999999999999999", -std.math.floatMax(f32) },
+        .{ "1e-45", std.math.floatTrueMin(f32) },
+        .{ halfway, 1 },
+        .{ halfway ++ zeros, 1 },
+        .{ halfway ++ zeros ++ "1", 1.00000011920928955078125 },
+    };
+    for (cases) |case| {
+        errdefer std.log.err("{s}", .{case[0]});
+        const read = try metallic(case[0]);
+        try std.testing.expectEqual(case[1], read);
+        try std.testing.expectEqual(std.math.signbit(case[1]), std.math.signbit(read));
+    }
+
+    var buffer: [2000]u8 = undefined;
+    for (0..2000) |seed| {
+        var prng: std.Random.DefaultPrng = .init(seed);
+        const random = prng.random();
+        const whole = random.intRangeAtMost(usize, 1, if (seed % 4 == 0) 900 else 12);
+        const fraction = random.uintAtMost(usize, if (seed % 5 == 0) 900 else 12);
+        var w: std.Io.Writer = .fixed(&buffer);
+        if (random.boolean()) try w.writeByte('-');
+        try w.writeByte(random.intRangeAtMost(u8, '1', '9'));
+        for (1..whole) |_| try w.writeByte(random.intRangeAtMost(u8, '0', '9'));
+        if (fraction != 0) try w.writeByte('.');
+        for (0..fraction) |_| try w.writeByte(random.intRangeAtMost(u8, '0', '9'));
+        try w.print("e{d}", .{random.intRangeAtMost(i32, -40, 36) - @as(i32, @intCast(whole))});
+        const text = w.buffered();
+        errdefer std.log.err("{s}", .{text});
+        try std.testing.expectEqual(@as(f32, @floatCast(try std.fmt.parseFloat(f64, text))), try metallic(text));
+    }
+}
+
+test "a file that says there is no limit with a number past the largest float loads, and holds that float" {
+    const document = try parsed(
+        \\"cameras":[{"type":"perspective","perspective":{"yfov":1,"znear":1,"zfar":1e39}}],
+        \\"extensions":{"KHR_lights_punctual":{"lights":[{"type":"point","range":1.79e308}]}},
+        \\"materials":[{"extensions":{"KHR_materials_volume":{"attenuationDistance":1e40}}}]
+    );
+    defer document.deinit();
+    var failure: zcgltf.Failure = .{};
+    try zcgltf.validate(document.data, &failure);
+    const most = std.math.floatMax(f32);
+    try std.testing.expectEqual(most, document.data.cameras.?[0].data.perspective.zfar);
+    try std.testing.expectEqual(most, document.data.lights.?[0].range);
+    try std.testing.expectEqual(most, document.data.materials.?[0].volume.attenuation_distance);
+}
+
+test "what is no number is refused where one is read, and so is what is no boolean" {
+    inline for (no_numbers) |text| {
+        errdefer std.log.err("{s}", .{text});
+        inline for (.{
+            .{ "\"materials\":[{\"alphaCutoff\":", "}]" },
+            .{ "\"materials\":[{\"pbrMetallicRoughness\":{\"baseColorFactor\":[1,1,", ",1]}}]" },
+            .{ "\"cameras\":[{\"type\":\"perspective\",\"perspective\":{\"znear\":1,\"yfov\":", "}}]" },
+            .{ "\"nodes\":[{\"translation\":[", ",0,0]}]" },
+        }) |place| {
+            if (parsed(place[0] ++ text ++ place[1])) |document| {
+                document.deinit();
+                return error.NotRefused;
+            } else |e| try std.testing.expect(e == error.InvalidGltf or e == error.InvalidJson);
+        }
+    }
+    inline for (.{ "true", "false" }, .{ 1, 0 }) |text, value| {
+        const document = try parsed("\"materials\":[{\"doubleSided\":" ++ text ++ "}]");
+        defer document.deinit();
+        try std.testing.expectEqual(@as(zcgltf.Bool32, value), document.data.materials.?[0].double_sided);
+    }
+    inline for (.{ "1", "0", "null", "\"true\"", "truth", "[true]" }) |text| {
+        errdefer std.log.err("{s}", .{text});
+        try std.testing.expectError(error.InvalidGltf, parsed("\"materials\":[{\"doubleSided\":" ++ text ++ "}]"));
+    }
+    // No value of JSON's starts like this one.
+    try std.testing.expectError(error.InvalidJson, parsed("\"materials\":[{\"doubleSided\":True}]"));
+}

@@ -139,6 +139,7 @@ which read upstream with a hostile document in mind:
 | `0037` | a buffer's `uri` was opened, or decoded, with the escapes JSON has it in |
 | `0038` | `cgltf_validate` held a primitive's indices to its vertices without the values of their sparse part |
 | `0039` | the parser took the digits an integer starts with, so `1e3` and `1.5` were 1 |
+| `0040` | the parser cut a number at 127 characters, and read as one what is no number |
 
 ### Moving the pin
 

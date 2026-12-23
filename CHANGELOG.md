@@ -72,6 +72,9 @@ or write memory that was not its own. Each of these is in the 0.2.0 tag:
   by RFC 8259 where an integer is read, such as `null`, `"1"`, `01` or `0x10`:
   a `mode`, `texCoord`, `wrapS` or `componentType` of `null` was 0.
   So is a `texCoord` below 0.
+- `parse` refuses, as `InvalidGltf`, what is no number where a number is read
+  and what is neither `true` nor `false` where a boolean is: a factor of
+  `"1"` was -1, of `null` 0, `NaN` was one, and `doubleSided` of 1 was false.
 - `nodeTransformWorld` returns `NodeError![16]f32`: `error.NodesLoop` for a
   node whose parents go round.
 - `loadBuffers` takes no options: it allocates and reads through the hooks
@@ -214,6 +217,12 @@ or write memory that was not its own. Each of these is in the 0.2.0 tag:
 - `parse` reads an integer written with an exponent or a zero fraction, which
   glTF 2.0 §2.7 allows: `1e3` was 1 (`cgltf.h:2711`, `2721`), so a
   `byteLength`, a `count` or an index was another number than the file's.
+- `parse` reads a number of any length, to the nearest double and that to the
+  nearest `f32`. It kept the first 127 characters (`cgltf.h:2735`), and an
+  exponent after them was lost.
+- `parse` reads a number past the largest `f32`, as a light's `range` of
+  1e39, as the largest one of its sign, where it was infinite. glTF sets no
+  such limit, and files say with one that there is none.
 - `parse` reads a number whole under any locale. Under one with a decimal
   comma it read 1.5 as 1, and said nothing (`cgltf.h:2739`). What is written
   has a point where the locale has a slash too.
