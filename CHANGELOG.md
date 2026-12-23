@@ -41,6 +41,9 @@ or write memory that was not its own. Each of these is in the 0.2.0 tag:
   of an exhaustive enum: a `switch` on one is undefined in a release build.
 - `c.access.cgltf_copy_extras_json` wrote up to two bytes past a destination
   as long as the extras or a byte shorter, and before one of no bytes.
+- `validate` climbed from every node to its root (`cgltf.h:1749`): 40,000
+  nodes in one chain, 829 KB of JSON, took it seconds. It passes each node
+  once.
 - `nodeTransformWorld` never returned for a node that is its own ancestor,
   which `validate` refuses and `parse` does not.
 
@@ -75,6 +78,8 @@ or write memory that was not its own. Each of these is in the 0.2.0 tag:
 - `writeAlloc` and `writeFile` refuse, with `error.ExtensionDropped`, a
   document that had an extension where cgltf keeps none, and wrote the
   document without it before. `writeAlloc` returns `SerializeError`.
+- `validate` allocates, a number for each node, through the hooks the
+  document was parsed with, so it can refuse with `OutOfMemory`.
 - `validate` refuses a sparse accessor whose indices or values are
   misaligned, which glTF 2.0.1 §5.3.1 and §5.4 forbid.
 - `parse`, `parseFile`, `loadBuffers`, `loadBufferBase64`, `validate`,

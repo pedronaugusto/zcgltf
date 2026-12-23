@@ -51,6 +51,14 @@ fn zigFree(user: ?*anyopaque, ptr: ?*anyopaque) callconv(.c) void {
     allocator.free(base[0..total]);
 }
 
+/// `count` numbers, not set to anything, from `memory`'s allocator or C's, or
+/// null; `freeThrough` frees them.
+pub fn numbers(memory: *const t.MemoryOptions, count: usize) ?[]usize {
+    const size = (aegis.int.Checked(usize).init(count).mul(@sizeOf(usize)) catch return null).raw();
+    const block = (if (memory.alloc_func) |f| f(memory.user_data, size) else std.c.malloc(size)) orelse return null;
+    return @as([*]usize, @ptrCast(@alignCast(block)))[0..count]; // an allocator's block is aligned for any scalar
+}
+
 /// Releases a block the C layer allocated through `memory` (`Decoded.deinit`
 /// calls it; so may a caller of `zcgltf.c`): the options' `free_func`, else
 /// `std.c.free`. The ONLY correct release when the options came from

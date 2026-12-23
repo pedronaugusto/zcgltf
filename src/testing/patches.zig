@@ -331,3 +331,27 @@ test "tokens whose size no block holds are refused, and never asked for as a sma
         if (asked.size) |size| try std.testing.expect(size / 16 > count);
     }
 }
+
+test "validate climbs over nodes it marks, one number each, and refuses a loop or a mark it cannot have" {
+    var counting: @import("shakedown").alloc.Counting = .init(std.testing.allocator);
+    const gpa = counting.allocator();
+    // 0 is the parent of 1 and 1 of 2; 3 has no parent.
+    const document = try parsed("\"nodes\":[{\"children\":[1]},{\"children\":[2]},{},{}]");
+    defer document.deinit();
+    const data = document.data;
+    const memory = data.memory;
+    defer data.memory = memory;
+    data.memory = zcgltf.memoryOptions(&gpa);
+    const before = counting.total_bytes;
+    try std.testing.expectEqual(zcgltf.Result.success, c.document.cgltf_validate(data));
+    try std.testing.expect(counting.total_bytes - before >= 4 * @sizeOf(usize));
+    try std.testing.expect(counting.total_bytes - before < 8 * @sizeOf(usize));
+    const nodes = data.nodes.?;
+    nodes[0].parent = &nodes[2];
+    defer nodes[0].parent = null;
+    try std.testing.expectEqual(zcgltf.Result.invalid_gltf, c.document.cgltf_validate(data));
+    try std.testing.expectEqual(@as(usize, 0), counting.live_bytes);
+    var asked: Asked = .{};
+    data.memory = .{ .alloc_func = Asked.alloc, .free_func = Asked.free, .user_data = &asked };
+    try std.testing.expectEqual(zcgltf.Result.out_of_memory, c.document.cgltf_validate(data));
+}

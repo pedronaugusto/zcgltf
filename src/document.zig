@@ -135,9 +135,9 @@ pub fn decodeUri(uri: [:0]u8) []u8 {
 /// Every view inside its buffer, every accessor and its sparse parts inside
 /// their views and aligned, required attributes, no node its own ancestor.
 /// zcgltf's own refusals name the rule and the object, cgltf's neither. What
-/// indices say is checked once the buffers are loaded. Sparse indices that do
-/// not strictly increase (glTF 2.0.1 §5.2.2) are not refused: a reader takes
-/// the last value given for an element.
+/// indices say is checked once the buffers are loaded; sparse ones that do not
+/// strictly increase (glTF 2.0.1 §5.2.2) are taken, the last value winning.
+/// Allocates, and frees, a number for each node through the document's hooks.
 pub fn validate(data: *t.Data, failure: *Failure) Error!void {
     try checkClaims(data, failure);
     try checkAlignment(data, failure);
@@ -156,8 +156,11 @@ fn checkClaims(data: *const t.Data, failure: *Failure) Error!void {
         claims.accessor(accessor) catch |e| return refuseClaim(failure, e, .accessor(i));
         claims.sparseIndices(accessor) catch |e| return refuseClaim(failure, e, .accessor(i));
     }
-    for (span.of(t.Node, data.nodes, data.nodes_count), 0..) |*node, i|
-        claims.ancestors(node) catch |e| return refuseClaim(failure, e, .node(i));
+    const nodes = span.of(t.Node, data.nodes, data.nodes_count);
+    if (nodes.len == 0) return;
+    const passed = memory.numbers(&data.memory, nodes.len) orelse return failure_.refuse(failure, .validate, .out_of_memory, .none, error.OutOfMemory);
+    defer memory.freeThrough(&data.memory, passed.ptr);
+    if (claims.climb(nodes, passed).loops) |i| return refuseClaim(failure, error.nodes_loop, .node(i));
 }
 
 fn refuseClaim(failure: *Failure, refusal: claims.Refusal, object: failure_.Object) Error {

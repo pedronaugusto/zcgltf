@@ -122,6 +122,7 @@ which read upstream with a hostile document in mind:
 | `0023` | the writer named `anisotropyStrength` `anisotropyFactor`, which the parser does not read |
 | `0024` | the writer put `-1` or `invalid` for a value the parser did not know, or left it out, and reported success |
 | `0025` | the size of the parser's tokens wrapped, and they were written past the block |
+| `0026` | `cgltf_validate` climbed from every node to its root, the square of a chain's length |
 
 ### Moving the pin
 
@@ -180,9 +181,12 @@ which read upstream with a hostile document in mind:
 - **A document's nodes can go round.** cgltf refuses a node with two parents,
   not one that is its own ancestor, and `cgltf_node_transform_world` climbs
   for as long as there is a parent. `nodeTransformWorld` returns
-  `error.NodesLoop` for such a node, and `validate` refuses the document. It
-  is the one climb: `cgltf_validate` stops at a loop, and nothing else in
-  cgltf follows a parent, a child or a skeleton.
+  `error.NodesLoop` for such a node, and `validate` refuses the document,
+  climbing to a node an earlier climb passed and no further, so a chain costs
+  its length and not the square of it. A caller who asks for the world
+  transform of every node of a chain still pays the square.
+  `cgltf_validate` climbs the same way, and nothing else in cgltf follows a
+  parent, a child or a skeleton.
 - **The sampler's filters and wrap modes are the document's own integers.**
   cgltf casts them to its enums unchecked, so `FilterType` and `WrapMode` are
   open enums. Every other enum it fills it picks by comparison.

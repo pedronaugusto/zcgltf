@@ -1,0 +1,88 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Pedro Augusto <16762743+pedronaugusto@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 14:08:16 +0000
+Subject: [PATCH] climb a node's ancestors once
+
+cgltf_validate climbed from every node to its root (cgltf.h:1749), so a
+chain of nodes took as many steps as the square of its length: 40,000 nodes
+in 829 KB of JSON, 13 seconds with zcgltf's own climb beside it. A climb now
+stops at a node an earlier one passed, which takes a block of one size_t a
+node from the document's own allocator; refused, it is out_of_memory.
+Upstream's master 85cd62382d, read from source 2026-12-23: still there.
+---
+ cgltf.h | 53 ++++++++++++++++++++++++++++++++++++++++++++---------
+ 1 file changed, 44 insertions(+), 9 deletions(-)
+
+diff --git a/cgltf.h b/cgltf.h
+index fd8ad75..afa4683 100644
+--- a/cgltf.h
++++ b/cgltf.h
+@@ -1660,6 +1660,46 @@ static cgltf_bool cgltf_span_fits(cgltf_size size, cgltf_size offset, cgltf_size
+ #define CGLTF_ASSERT_IF(cond, result) if (cond) return result;
+ #endif
+ 
++/* Refuses a node that is its own ancestor. Each climb leaves its number on the nodes it passes and stops at one another climb passed, so all of them take no more steps than there are nodes. */
++static cgltf_result cgltf_validate_ancestors(cgltf_data* data)
++{
++	void* (*memory_alloc)(void*, cgltf_size) = data->memory.alloc_func ? data->memory.alloc_func : &cgltf_default_alloc;
++	void (*memory_free)(void*, void*) = data->memory.free_func ? data->memory.free_func : &cgltf_default_free;
++
++	if (data->nodes_count > SIZE_MAX / sizeof(cgltf_size))
++	{
++		return cgltf_result_out_of_memory;
++	}
++	cgltf_size* climbs = (cgltf_size*)memory_alloc(data->memory.user_data, data->nodes_count * sizeof(cgltf_size));
++	if (!climbs)
++	{
++		return cgltf_result_out_of_memory;
++	}
++	memset(climbs, 0, data->nodes_count * sizeof(cgltf_size));
++
++	cgltf_result result = cgltf_result_success;
++	for (cgltf_size i = 0; i < data->nodes_count && result == cgltf_result_success; ++i)
++	{
++		cgltf_size at = i;
++		while (climbs[at] == 0)
++		{
++			climbs[at] = i + 1;
++			if (!data->nodes[at].parent)
++			{
++				break;
++			}
++			at = (cgltf_size)(data->nodes[at].parent - data->nodes);
++			if (climbs[at] == i + 1)
++			{
++				result = cgltf_result_invalid_gltf;
++			}
++		}
++	}
++
++	memory_free(data->memory.user_data, climbs);
++	return result;
++}
++
+ cgltf_result cgltf_validate(cgltf_data* data)
+ {
+ 	for (cgltf_size i = 0; i < data->buffer_views_count; ++i)
+@@ -1809,17 +1849,12 @@ cgltf_result cgltf_validate(cgltf_data* data)
+ 		}
+ 	}
+ 
+-	for (cgltf_size i = 0; i < data->nodes_count; ++i)
++	if (data->nodes_count > 0)
+ 	{
+-		cgltf_node* p1 = data->nodes[i].parent;
+-		cgltf_node* p2 = p1 ? p1->parent : NULL;
+-
+-		while (p1 && p2)
++		cgltf_result climbed = cgltf_validate_ancestors(data);
++		if (climbed != cgltf_result_success)
+ 		{
+-			CGLTF_ASSERT_IF(p1 == p2, cgltf_result_invalid_gltf);
+-
+-			p1 = p1->parent;
+-			p2 = p2->parent ? p2->parent->parent : NULL;
++			return climbed;
+ 		}
+ 	}
+ 

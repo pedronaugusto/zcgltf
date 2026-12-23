@@ -133,6 +133,59 @@ pub fn ancestors(node: *const t.Node) Refusal!void {
     }
 }
 
+/// What climbing from every node found: the first that is its own ancestor
+/// or has one that is, and how many nodes the climbs stood on.
+pub const Climbed = struct { loops: ?usize, steps: usize };
+
+/// Climbs from each of `nodes` in turn, up to its root or to a node an
+/// earlier climb passed, whose way up is known: no node is passed twice.
+/// `passed` holds a number for each node, and nothing yet.
+pub fn climb(nodes: []const t.Node, passed: []usize) Climbed {
+    @memset(passed, 0);
+    var steps: usize = 0;
+    for (0..nodes.len) |from| {
+        var at = from;
+        while (passed[at] == 0) {
+            passed[at] = from + 1;
+            steps += 1;
+            at = indexIn(nodes, nodes[at].parent orelse break) orelse break;
+            if (passed[at] == from + 1) return .{ .loops = from, .steps = steps };
+        }
+    }
+    return .{ .loops = null, .steps = steps };
+}
+
+/// Where `node` is in `nodes`, or null for one a caller took elsewhere.
+fn indexIn(nodes: []const t.Node, node: *const t.Node) ?usize {
+    const offset = std.math.sub(usize, @intFromPtr(node), @intFromPtr(nodes.ptr)) catch return null;
+    const index = offset / @sizeOf(t.Node);
+    return if (index < nodes.len) index else null;
+}
+
+test climb {
+    var nodes: [1000]t.Node = undefined;
+    var passed: [nodes.len]usize = undefined;
+    // A chain, climbed from its deepest node first and from its root first.
+    for ([_]bool{ true, false }) |deepest_first| {
+        for (&nodes, 0..) |*node, i| {
+            node.* = std.mem.zeroes(t.Node);
+            if (deepest_first) {
+                if (i + 1 < nodes.len) node.parent = &nodes[i + 1];
+            } else if (i > 0) node.parent = &nodes[i - 1];
+        }
+        try std.testing.expectEqual(Climbed{ .loops = null, .steps = nodes.len }, climb(&nodes, &passed));
+    }
+    // The chain's root under its node 600: every node leads into the loop.
+    nodes[0].parent = &nodes[600];
+    try std.testing.expectEqual(@as(?usize, 0), climb(&nodes, &passed).loops);
+    // The loop is of the nodes from 500 on, the first of those it names.
+    nodes[0].parent = null;
+    nodes[500].parent = &nodes[999];
+    const climbed = climb(&nodes, &passed);
+    try std.testing.expectEqual(@as(?usize, 500), climbed.loops);
+    try std.testing.expectEqual(nodes.len, climbed.steps);
+}
+
 const Checked = aegis.int.Checked(usize);
 
 /// Whether `count` elements of `element` bytes, `stride` bytes apart from
