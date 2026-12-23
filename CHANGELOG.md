@@ -119,6 +119,9 @@ or write memory that was not its own. Each of these is in the 0.2.0 tag:
   [retrofit](https://github.com/pedronaugusto/retrofit) applies in the build,
   exactly or not at all. The vendored copy in `libs/` is gone, and the test
   that compared it with upstream.
+- `readFloat` takes about twice as long an element as in 0.2.0, for working
+  out where the bytes are on every call. `unpackFloats` does it once an
+  accessor and takes what it took.
 - Pins aegis 0.5.1, airlock 0.8.2 and retrofit 0.1.1.
 - Development on preflight 0.23.2, under its family policy, and shakedown
   0.8.1. The hardened tier fuzzes the sanitized test binary alone, the new

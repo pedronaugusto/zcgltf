@@ -398,7 +398,7 @@ against the C under Zig's undefined-behaviour sanitizer and without it:
 - the same sweep over `writeFile` (`src/testing/write.zig`), through
   airlock's test seam, so its raw syncs and renames fail too: every refusal
   has a frame, the destination is old or whole, and nothing is left beside it;
-- the fuzz properties, 256 cases each;
+- the fuzz properties, 256 cases each, and 4096 of an accessor's layout;
 - the C smoke test, which includes `<cgltf.h>` through the artifact's
   installed headers with no Zig in the picture, the examples, built and
   run, and one smoke run of the bench.
@@ -409,8 +409,8 @@ headers and module tested are the ones a consumer gets.
 ## Measured cost
 
 `bay dev bench` times each binding beside the same work written in C
-(`bench/baseline.c`), which loops inside C. ReleaseFast, Windows laptop,
-2026-10-25, medians of three runs:
+(`bench/baseline.c`), which loops inside C. 0.2.0, ReleaseFast, Windows
+laptop, 2026-10-25, medians of three runs:
 
 | row | Zig | C |
 |---|---|---|
@@ -433,6 +433,15 @@ The aligned-reads patch was measured against the header without it, three
 runs of each, interleaved: every row's ranges overlap (`validate` 15.8–17.6
 µs without it, `unpackIndices` 33.2–36.3 µs, `readFloat` 4.25–4.47 ns), so
 its cost is below what these runs resolve.
+
+Since 0.2.0 every reader works out where the accessor's bytes are before it
+reads. For `unpackFloats` that is once an accessor. For `readFloat` it is once
+an element and costs more than the read: against 0.2.0's bench, five runs of
+each in turn on 2026-12-23, medians of 30–33 ns an element where 0.2.0 took
+14–16 ns, and the C row 14–17 ns in nine of ten. The machine was at other
+work, so the times are long and only their ratio, about two, is a result.
+`unpackFloats` took the same in both, about 1 to 2 ns an element, so a loop
+over an accessor belongs there.
 
 ## Contributing
 

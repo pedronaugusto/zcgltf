@@ -47,8 +47,8 @@ pub fn findAccessor(prim: *const t.Primitive, attribute_type: t.AttributeType, i
 /// normalizing per the accessor; an accessor with no view reads as zeros.
 /// False when `index` is past the accessor's last element, `out` is shorter
 /// than the element's component count, or the accessor is sparse, not loaded
-/// or past its view: `unpackFloats` reads a sparse accessor, and `validate`
-/// says why one is refused.
+/// or past its view, which is worked out on every call: for more than a few
+/// elements, or a sparse accessor, use `unpackFloats`.
 pub fn readFloat(accessor: *const t.Accessor, index: usize, out: []f32) bool {
     const element = elementOut(f32, accessor, index, out) orelse return false;
     return c.access.cgltf_accessor_read_float(accessor, index, element.ptr, element.len) != 0;
