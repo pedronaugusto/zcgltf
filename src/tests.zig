@@ -13,6 +13,7 @@ test {
     _ = @import("file.zig");
     _ = @import("writer.zig");
     _ = @import("testing/abi.zig");
+    _ = @import("testing/decoded.zig");
     _ = @import("testing/documents.zig");
     _ = @import("testing/extensions.zig");
     _ = @import("testing/faults.zig");

@@ -19,6 +19,7 @@ pub const Refusal = error{
     accessor_count_past_range,
     accessor_past_view,
     view_past_buffer,
+    compressed_size_mismatch,
     compressed_region_past_buffer,
     sparse_indices_type_invalid,
     sparse_indices_past_view,
@@ -59,8 +60,14 @@ pub fn accessor(a: *const t.Accessor) Refusal!void {
 }
 
 /// Refuses a view that is not inside its buffer. One an extension decoded
-/// has bytes of its own, as many as its size.
+/// has bytes of its own: a host decodes `count` elements of `stride` bytes, so
+/// a compressed view of any other length is refused, decoded or not.
 pub fn bufferView(view: *const t.BufferView) Refusal!void {
+    if (view.has_meshopt_compression != 0) {
+        const compression = &view.meshopt_compression;
+        const decoded = Checked.init(compression.count).mul(compression.stride) catch return error.compressed_size_mismatch;
+        if (decoded.compare(.init(view.size)) != .eq) return error.compressed_size_mismatch;
+    }
     if (view.data != null) return;
     const buffer = view.buffer orelse return;
     if (!fits(buffer.size, view.offset, 1, view.size, 1)) return error.view_past_buffer;

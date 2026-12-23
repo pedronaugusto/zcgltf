@@ -27,6 +27,10 @@ or write memory that was not its own. Each of these is in the 0.2.0 tag:
   validated, or one whose buffers were loaded after it, `readFloat`,
   `readUint`, `readIndex`, `unpackFloats` and `unpackIndices` read wherever
   the document's offsets said.
+- A compressed view a host had decoded was read as far as its own
+  `byteLength`, past the block when the extension's count and stride said
+  less. A view where the two differ is refused by every reader, not by
+  `validate` alone.
 - `unpackIndices` returned a prefix it had not written, the caller's
   uninitialized memory, for `u64`, and for `u8` from a view with a stride.
 - `parse` wrote through a null pointer when the allocation of a primitive's

@@ -165,7 +165,7 @@ fn checkClaims(data: *const t.Data, failure: *Failure) Error!void {
 
 fn refuseClaim(failure: *Failure, refusal: claims.Refusal, object: failure_.Object) Error {
     const e: Error = switch (refusal) {
-        error.component_type_invalid, error.type_invalid, error.accessor_count_past_range, error.sparse_indices_type_invalid, error.nodes_loop => error.InvalidGltf,
+        error.component_type_invalid, error.type_invalid, error.accessor_count_past_range, error.sparse_indices_type_invalid, error.compressed_size_mismatch, error.nodes_loop => error.InvalidGltf,
         error.accessor_past_view, error.view_past_buffer, error.compressed_region_past_buffer, error.sparse_indices_past_view, error.sparse_values_past_view, error.sparse_index_past_count => error.DataTooShort,
     };
     return failure_.refuse(failure, .validate, claims.rule(refusal), object, e);

@@ -66,6 +66,9 @@ pub const Rule = enum {
     accessor_past_view,
     /// A view ends past its buffer; `object` is the view.
     view_past_buffer,
+    /// A view's length is not its `EXT_meshopt_compression`'s count times its
+    /// stride, the bytes a host decodes for it; `object` is the view.
+    compressed_size_mismatch,
     /// A view's `EXT_meshopt_compression` region ends past its buffer;
     /// `object` is the view.
     compressed_region_past_buffer,
