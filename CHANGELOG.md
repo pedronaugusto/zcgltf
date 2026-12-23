@@ -192,6 +192,9 @@ or write memory that was not its own. Each of these is in the 0.2.0 tag:
 - `parse` out of memory is `OutOfMemory` at every allocation; the name of an
   attribute was `InvalidGltf`. A mapping's variant of -2 or -3 is
   `InvalidGltf`, where it was `OutOfMemory` or `LegacyGltf`.
+- `loadBuffers` takes a buffer's `uri` without the escapes JSON has it in
+  (`cgltf.h:1503`): `dir\/b.bin` was a file not found, and a data URI with a
+  `\/` in it was not decoded.
 - `parse` reads a number whole under any locale. Under one with a decimal
   comma it read 1.5 as 1, and said nothing (`cgltf.h:2739`). What is written
   has a point where the locale has a slash too.

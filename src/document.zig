@@ -78,12 +78,11 @@ pub fn parseFile(options: *const t.Options, path: [:0]const u8, failure: *Failur
     return .{ .data = out orelse aegis.assert.never("cgltf_parse_file succeeded without a document") };
 }
 
-/// Resolves every buffer: GLB bin chunk, base64 data URIs, and files
-/// relative to `gltf_path` (null forbids file URIs), filling `Buffer.data`.
+/// Resolves every buffer: GLB bin chunk, base64 data URIs, and files relative
+/// to `gltf_path` (null forbids file URIs), a URI without its JSON escapes.
 /// It uses the hooks the document was parsed with, which `deinit` frees by.
-/// Upstream allocates a data URI's buffer at the size the document claims
-/// before decoding it (cgltf.h:1514, 1325); a claim the URI cannot encode is
-/// refused first, as the `IoError` upstream returns after allocating.
+/// A claim the data URI cannot encode is refused before upstream allocates it
+/// (cgltf.h:1514, 1325), as the `IoError` it returns afterwards.
 pub fn loadBuffers(data: *t.Data, gltf_path: ?[:0]const u8, failure: *Failure) Error!void {
     for (span.of(t.Buffer, data.buffers, data.buffers_count), 0..) |*buffer, i| {
         if (!claimFits(buffer)) return failure_.refuse(failure, .load_buffers, .claim_past_encoding, .buffer(i), error.IoError);
@@ -98,10 +97,21 @@ pub fn loadBuffers(data: *t.Data, gltf_path: ?[:0]const u8, failure: *Failure) E
 fn claimFits(buffer: *const t.Buffer) bool {
     if (buffer.data != null) return true;
     const uri = std.mem.span(buffer.uri orelse return true);
+    if (std.mem.findScalar(u8, uri, '\\') != null) return !isEscapedData(uri) or !base64Capacity(uri.len).exceeds(buffer.size);
     if (!std.mem.startsWith(u8, uri, "data:")) return true;
     const comma = std.mem.findScalar(u8, uri, ',') orelse return true;
     if (!std.mem.endsWith(u8, uri[0..comma], ";base64")) return true;
     return !base64Capacity(uri.len - comma - 1).exceeds(buffer.size);
+}
+
+/// Whether `uri`, which has escapes, is a data URI without them. Its text is
+/// then no longer than `uri`, which bounds what it can encode.
+fn isEscapedData(uri: []const u8) bool {
+    // Five characters, each six long at most as an escape.
+    var start: [30:0]u8 = @splat(0);
+    const len = @min(uri.len, start.len);
+    @memcpy(start[0..len], uri[0..len]);
+    return std.mem.startsWith(u8, decodeString(&start), "data:");
 }
 
 /// Decodes base64 into `size` bytes allocated through `options.memory`,
@@ -444,4 +454,43 @@ test "a refusal of cgltf_validate's own has its frame" {
     const data = parsed.data;
     try std.testing.expectError(error.InvalidGltf, validate(data, &failure));
     try std.testing.expectEqualSlices(failure_.Frame, &.{.{ .call = .validate, .rule = .invalid_gltf }}, failure.frames());
+}
+
+test "a buffer's uri is taken without the escapes JSON has it in" {
+    const bytes = [_]u8{ 0xff, 0xff, 0xff, 1, 2, 3 };
+    const Case = struct { uri: []const u8, len: usize = bytes.len, refused: ?Error = null };
+    for ([_]Case{
+        .{ .uri = "a b/c.bin" },
+        .{ .uri = "a\\u0020b\\/c.bin" },
+        .{ .uri = "a%20b\\/c\\u002ebin" },
+        .{ .uri = "data:application\\/octet-stream;base64,\\/\\/\\/\\/AQID" },
+        .{ .uri = "\\u0064\\u0061\\u0074\\u0061\\u003a;base64,////AQID" },
+        .{ .uri = "a b/c.bin\\u0000.png", .refused = error.InvalidGltf },
+        .{ .uri = "none\\/c.bin", .refused = error.FileNotFound },
+        .{ .uri = "http:\\/\\/c.bin", .refused = error.UnknownFormat },
+        // Refused before cgltf allocates it.
+        .{ .uri = "\\u0064\\u0061\\u0074\\u0061\\u003a;base64,////AQID", .len = 1 << 40, .refused = error.IoError },
+    }) |case| {
+        errdefer std.log.err("{s}", .{case.uri});
+        var tmp = std.testing.tmpDir(.{});
+        defer tmp.cleanup();
+        try tmp.dir.createDirPath(std.testing.io, "a b");
+        try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "a b/c.bin", .data = &bytes });
+        const path = try std.testing.allocator.printSentinel(".zig-cache/tmp/{s}/doc.gltf", .{tmp.sub_path}, 0);
+        defer std.testing.allocator.free(path);
+        const json = try std.testing.allocator.print("{{\"asset\":{{\"version\":\"2.0\"}},\"buffers\":[{{\"byteLength\":{d},\"uri\":\"{s}\"}}]}}", .{ case.len, case.uri });
+        defer std.testing.allocator.free(json);
+        var options = std.mem.zeroes(t.Options);
+        options.memory = memory.memoryOptions(&std.testing.allocator);
+        var failure: Failure = .{};
+        const parsed = try parse(&options, .init(json), &failure);
+        defer parsed.deinit();
+        if (case.refused) |refused| {
+            try std.testing.expectError(refused, loadBuffers(parsed.data, path, &failure));
+        } else {
+            try loadBuffers(parsed.data, path, &failure);
+            const buffer = &parsed.data.buffers.?[0];
+            try std.testing.expectEqualSlices(u8, &bytes, @as([*]const u8, @ptrCast(buffer.data.?))[0..bytes.len]); // safe: loaded 6 bytes long
+        }
+    }
 }

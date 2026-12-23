@@ -1,0 +1,120 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Pedro Augusto <16762743+pedronaugusto@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 21:13:49 +0000
+Subject: [PATCH] load a buffer by its uri without the escapes JSON has it in
+
+cgltf_load_buffers took a buffer's uri as the JSON writes it
+(cgltf.h:1503): "a\u0020b.bin" and "dir\/b.bin" were files not found, and
+"data:application\/octet-stream;base64," with a \/ in what follows is not
+base64. It now decodes a copy, and refuses a uri with a NUL in it.
+Upstream's master 85cd62382d, read from source 2026-12-23: still there.
+---
+ cgltf.h | 80 ++++++++++++++++++++++++++++++++++++++++-----------------
+ 1 file changed, 56 insertions(+), 24 deletions(-)
+
+diff --git a/cgltf.h b/cgltf.h
+index 299dd4f..c3fdee8 100644
+--- a/cgltf.h
++++ b/cgltf.h
+@@ -1539,6 +1539,46 @@ cgltf_size cgltf_decode_uri(char* uri)
+ 	return write - uri;
+ }
+ 
++/* uri is what the buffer's says, without the escapes JSON has it in. */
++static cgltf_result cgltf_load_buffer_uri(const cgltf_options* options, cgltf_buffer* buffer, const char* uri, const char* gltf_path)
++{
++	if (strncmp(uri, "data:", 5) == 0)
++	{
++		const char* comma = strchr(uri, ',');
++
++		if (comma && comma - uri >= 7 && strncmp(comma - 7, ";base64", 7) == 0)
++		{
++			cgltf_result res = cgltf_load_buffer_base64(options, buffer->size, comma + 1, &buffer->data);
++			buffer->data_free_method = cgltf_data_free_method_memory_free;
++
++			if (res != cgltf_result_success)
++			{
++				return res;
++			}
++		}
++		else
++		{
++			return cgltf_result_unknown_format;
++		}
++	}
++	else if (strstr(uri, "://") == NULL && gltf_path)
++	{
++		cgltf_result res = cgltf_load_buffer_file(options, buffer->size, uri, gltf_path, &buffer->data);
++		buffer->data_free_method = cgltf_data_free_method_file_release;
++
++		if (res != cgltf_result_success)
++		{
++			return res;
++		}
++	}
++	else
++	{
++		return cgltf_result_unknown_format;
++	}
++
++	return cgltf_result_success;
++}
++
+ cgltf_result cgltf_load_buffers(const cgltf_options* options, cgltf_data* data, const char* gltf_path)
+ {
+ 	if (options == NULL)
+@@ -1571,38 +1611,30 @@ cgltf_result cgltf_load_buffers(const cgltf_options* options, cgltf_data* data,
+ 			continue;
+ 		}
+ 
+-		if (strncmp(uri, "data:", 5) == 0)
++		cgltf_result result;
++		if (strchr(uri, '\\') == NULL)
+ 		{
+-			const char* comma = strchr(uri, ',');
+-
+-			if (comma && comma - uri >= 7 && strncmp(comma - 7, ";base64", 7) == 0)
+-			{
+-				cgltf_result res = cgltf_load_buffer_base64(options, data->buffers[i].size, comma + 1, &data->buffers[i].data);
+-				data->buffers[i].data_free_method = cgltf_data_free_method_memory_free;
+-
+-				if (res != cgltf_result_success)
+-				{
+-					return res;
+-				}
+-			}
+-			else
+-			{
+-				return cgltf_result_unknown_format;
+-			}
++			result = cgltf_load_buffer_uri(options, &data->buffers[i], uri, gltf_path);
+ 		}
+-		else if (strstr(uri, "://") == NULL && gltf_path)
++		else
+ 		{
+-			cgltf_result res = cgltf_load_buffer_file(options, data->buffers[i].size, uri, gltf_path, &data->buffers[i].data);
+-			data->buffers[i].data_free_method = cgltf_data_free_method_file_release;
++			void* (*memory_alloc)(void*, cgltf_size) = options->memory.alloc_func ? options->memory.alloc_func : &cgltf_default_alloc;
++			void (*memory_free)(void*, void*) = options->memory.free_func ? options->memory.free_func : &cgltf_default_free;
+ 
+-			if (res != cgltf_result_success)
++			char* decoded = (char*)memory_alloc(options->memory.user_data, strlen(uri) + 1);
++			if (!decoded)
+ 			{
+-				return res;
++				return cgltf_result_out_of_memory;
+ 			}
++			strcpy(decoded, uri);
++			/* a "\u0000" would end the name early, and it is in no URI */
++			result = cgltf_decode_string(decoded) == strlen(decoded) ? cgltf_load_buffer_uri(options, &data->buffers[i], decoded, gltf_path) : cgltf_result_invalid_gltf;
++			memory_free(options->memory.user_data, decoded);
+ 		}
+-		else
++
++		if (result != cgltf_result_success)
+ 		{
+-			return cgltf_result_unknown_format;
++			return result;
+ 		}
+ 	}
+ 
