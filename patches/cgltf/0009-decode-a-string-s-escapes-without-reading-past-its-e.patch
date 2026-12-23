@@ -9,6 +9,7 @@ terminator, and \\u with fewer than four digits did too. What is no escape
 now stays as it stands. A surrogate pair, which names one character, was
 written as two sequences of three bytes that are not UTF-8; it is now
 written as the character, and half a pair as U+FFFD.
+Upstream's master 85cd62382d, read from source 2026-12-23: still there.
 ---
  cgltf.h | 59 +++++++++++++++++++++++++++++++++++++++++++++++++++------
  1 file changed, 53 insertions(+), 6 deletions(-)

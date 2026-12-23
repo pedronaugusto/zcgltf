@@ -11,6 +11,7 @@ bytes. An index past the count now refuses the read, and one past the room
 is left out, as the pass over the base accessor leaves it out. The number of
 elements comes from the count and the room, not from count * components,
 which wraps.
+Upstream's master 85cd62382d, read from source 2026-12-23: still there.
 ---
  cgltf.h | 12 +++++++++++-
  1 file changed, 11 insertions(+), 1 deletion(-)

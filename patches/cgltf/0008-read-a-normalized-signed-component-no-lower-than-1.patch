@@ -7,6 +7,7 @@ glTF 2.0.1 3.11 gives the conversion of a normalized signed byte as
 max(c / 127.0, -1.0) and of a signed short as max(c / 32767.0, -1.0).
 cgltf_component_read_float left out the max (cgltf.h:2285, 2289), so -128
 read as -1.0079 and -32768 as -1.00003.
+Upstream's master 85cd62382d, read from source 2026-12-23: still there.
 ---
  cgltf.h | 10 ++++++++--
  1 file changed, 8 insertions(+), 2 deletions(-)

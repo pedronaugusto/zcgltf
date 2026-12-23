@@ -6,6 +6,7 @@ Subject: [PATCH] write the asset's minVersion under its name
 The property is minVersion (glTF 2.0.1 5.9.4). cgltf_write named it
 min_version (cgltf_write.h:467), which every reader, cgltf's own included,
 passes over.
+Upstream's master 85cd62382d, read from source 2026-12-23: still there.
 ---
  cgltf_write.h | 2 +-
  1 file changed, 1 insertion(+), 1 deletion(-)

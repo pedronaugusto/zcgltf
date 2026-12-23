@@ -8,6 +8,7 @@ stand (cgltf_write.h:137, 236), so a name with a quote, a backslash or a
 control character that the caller set or decoded broke the document, or
 added to it. A string cgltf parsed is still in its JSON form, so an escape
 that is whole is kept, and only what is not JSON is escaped.
+Upstream's master 85cd62382d, read from source 2026-12-23: still there.
 ---
  cgltf_write.h | 70 ++++++++++++++++++++++++++++++++++++++++++++++++---
  1 file changed, 67 insertions(+), 3 deletions(-)

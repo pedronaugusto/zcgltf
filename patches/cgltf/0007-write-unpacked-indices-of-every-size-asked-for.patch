@@ -8,6 +8,8 @@ ones only when they are packed (cgltf.h:2670-2688). For 8-byte indices, and
 for 1-byte ones from a view with a stride, it wrote nothing and returned the
 count as if it had. Both are now written, and a size it does not know returns
 0.
+Upstream's master 85cd62382d, read from source 2026-12-23: changed
+otherwise in 315e048, which writes 1-byte indices and returns 0 for 8-byte.
 ---
  cgltf.h | 14 +++++++++++++-
  1 file changed, 13 insertions(+), 1 deletion(-)

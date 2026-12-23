@@ -15,8 +15,8 @@ address ... for type 'unsigned short'" at cgltf.h:1566, from cgltf_validate,
 for a document whose indices view starts at byte 37 of a heap buffer, and,
 in a release build, for a GLB read in place from a test binary's data.
 A memcpy of the component's size is defined at any address, and compilers
-lower it to the same load where the target allows. Upstream master
-85cd62382d has the same reads.
+lower it to the same load where the target allows.
+Upstream's master 85cd62382d, read from source 2026-12-23: still there.
 ---
  cgltf.h | 31 ++++++++++++++++++-------------
  1 file changed, 18 insertions(+), 13 deletions(-)

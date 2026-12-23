@@ -5,6 +5,7 @@ Subject: [PATCH] write a channel's extras in its target, where they are read
 
 The parser reads a channel's extras from its target and cgltf_write put them
 beside it (cgltf_write.h:959), so the next read had none.
+Upstream's master 85cd62382d, read from source 2026-12-23: still there.
 ---
  cgltf_write.h | 2 +-
  1 file changed, 1 insertion(+), 1 deletion(-)

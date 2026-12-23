@@ -6,6 +6,7 @@ Subject: [PATCH] write EXT_meshopt_compression
 The parser reads EXT_meshopt_compression into the view and cgltf_write left
 it out, so a file that names it as required came out with views whose bytes
 no reader could decode.
+Upstream's master 85cd62382d, read from source 2026-12-23: still there.
 ---
  cgltf_write.h | 51 ++++++++++++++++++++++++++++++++++++++++++++++++++-
  1 file changed, 50 insertions(+), 1 deletion(-)

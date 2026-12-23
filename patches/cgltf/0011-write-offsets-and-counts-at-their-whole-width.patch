@@ -6,6 +6,7 @@ Subject: [PATCH] write offsets and counts at their whole width
 cgltf_write put an accessor's offset and count, and its sparse parts',
 through int (cgltf_write.h:1096-1116): from 2^31 on they came out negative
 or as another number.
+Upstream's master 85cd62382d, read from source 2026-12-23: still there.
 ---
  cgltf_write.h | 10 +++++-----
  1 file changed, 5 insertions(+), 5 deletions(-)

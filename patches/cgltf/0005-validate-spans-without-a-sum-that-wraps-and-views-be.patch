@@ -13,6 +13,7 @@ before it had checked that their views lie inside their buffers (1627, 1720),
 so it read past the buffer itself. Spans are now compared by subtraction and
 division, and the views come first. The indices are read where the accessor
 functions read them, from the view's own data when an extension decoded it.
+Upstream's master 85cd62382d, read from source 2026-12-23: still there.
 ---
  cgltf.h | 99 ++++++++++++++++++++++++++++++++-------------------------
  1 file changed, 56 insertions(+), 43 deletions(-)

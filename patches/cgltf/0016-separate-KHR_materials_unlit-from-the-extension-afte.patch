@@ -8,6 +8,7 @@ cgltf_write put no comma after KHR_materials_unlit's empty object
 with a bracket, and this line starts with the name. A material both unlit and
 of an emissive strength, iridescent, or of any later extension came out as
 text that is not JSON.
+Upstream's master 85cd62382d, read from source 2026-12-23: still there.
 ---
  cgltf_write.h | 1 +
  1 file changed, 1 insertion(+)

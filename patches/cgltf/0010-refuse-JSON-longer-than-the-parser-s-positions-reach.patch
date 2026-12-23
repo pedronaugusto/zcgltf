@@ -7,6 +7,7 @@ jsmn keeps a token's start and end as int, and the parser takes a string's
 length as int (cgltf.h:2816), so past 2^31 - 1 bytes both turn negative and
 index the text from in front of it. Such a document is refused as
 invalid_json before it is read.
+Upstream's master 85cd62382d, read from source 2026-12-23: still there.
 ---
  cgltf.h | 5 +++++
  1 file changed, 5 insertions(+)

@@ -4,10 +4,11 @@ Date: Tue, 22 Dec 2026 22:40:06 +0000
 Subject: [PATCH] write the extensions the parser kept
 
 The parser keeps an extension it does not read as its name and its JSON, on
-seventeen kinds of object. cgltf_write wrote none of them, and since the
-document's extensionsUsed is written, the file claimed what it no longer
-held. Each is now written where the parser reads it, a channel's in its
-target.
+every object whose extensions it reads. cgltf_write wrote none of them, and
+since the document's extensionsUsed is written, the file claimed what it no
+longer held. Each is now written where the parser reads it, a channel's in
+its target.
+Upstream's master 85cd62382d, read from source 2026-12-23: still there.
 ---
  cgltf_write.h | 57 ++++++++++++++++++++++++++++++++++++++++++++++-----
  1 file changed, 52 insertions(+), 5 deletions(-)

@@ -7,6 +7,7 @@ glTF lets extras be any JSON value. For a string the parser copied what is
 between the quotes (cgltf.h:2968), so cgltf_extras.data, which is JSON for
 every other value, was not, and cgltf_write wrote "extras": followed by the
 bare text.
+Upstream's master 85cd62382d, read from source 2026-12-23: still there.
 ---
  cgltf.h | 11 +++++++----
  1 file changed, 7 insertions(+), 4 deletions(-)

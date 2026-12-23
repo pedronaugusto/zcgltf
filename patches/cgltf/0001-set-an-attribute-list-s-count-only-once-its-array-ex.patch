@@ -8,8 +8,8 @@ array (cgltf.h:2928, then 2929). When that allocation is refused, the count
 stays above zero with the array NULL, and cgltf_free, called on the parse's
 error path, walks it (cgltf.h:1910): a NULL dereference where the caller
 should get cgltf_result_out_of_memory. Found by zcgltf's every-fault sweep
-(src/testing/faults.zig), 2026-10-25. Upstream master 85cd62382d has the
-same code.
+(src/testing/faults.zig), 2026-10-25.
+Upstream's master 85cd62382d, read from source 2026-12-23: still there.
 ---
  cgltf.h | 7 ++++---
  1 file changed, 4 insertions(+), 3 deletions(-)

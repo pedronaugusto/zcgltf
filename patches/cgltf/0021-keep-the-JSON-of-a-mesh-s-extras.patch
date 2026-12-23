@@ -6,6 +6,7 @@ Subject: [PATCH] keep the JSON of a mesh's extras
 A mesh's extras are read for targetNames, and the parser kept only where they
 are in the text (cgltf.h:3433). cgltf_extras.data was null for them, which
 says there are none, and cgltf_write lost them once the text was gone.
+Upstream's master 85cd62382d, read from source 2026-12-23: still there.
 ---
  cgltf.h | 7 +++++--
  1 file changed, 5 insertions(+), 2 deletions(-)

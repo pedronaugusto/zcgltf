@@ -6,6 +6,7 @@ Subject: [PATCH] keep the copy of the extras inside its destination
 cgltf_copy_extras_json took a destination of one byte fewer than the text,
 or of as many, for one with room for the text and its end (cgltf.h:1817), and
 wrote up to two bytes past it. One of no bytes had a zero written before it.
+Upstream's master 85cd62382d, read from source 2026-12-23: still there.
 ---
  cgltf.h | 7 ++++++-
  1 file changed, 6 insertions(+), 1 deletion(-)

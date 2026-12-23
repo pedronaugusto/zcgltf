@@ -7,6 +7,8 @@ glTF 2.0.1 5.4: sparse values "are tightly packed". cgltf steps them by the
 base accessor's stride (cgltf.h:2436), which is its view's when that view
 interleaves, so every value after the first is read from the wrong place and
 the last ones from past the values' view.
+Upstream's master 85cd62382d, read from source 2026-12-23: still there,
+and in the sparse reads 8e0e6a5 added.
 ---
  cgltf.h | 3 ++-
  1 file changed, 2 insertions(+), 1 deletion(-)

@@ -9,6 +9,7 @@ array and never looked at the result (cgltf.h:3228-3232). Refused, the
 mappings are written through a null pointer while they are parsed, or walked
 by cgltf_free. The count is now set once the array exists, and a refusal is
 out_of_memory, as everywhere else in the parser.
+Upstream's master 85cd62382d, read from source 2026-12-23: still there.
 ---
  cgltf.h | 6 +++++-
  1 file changed, 5 insertions(+), 1 deletion(-)
