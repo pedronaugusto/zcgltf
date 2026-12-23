@@ -138,6 +138,7 @@ which read upstream with a hostile document in mind:
 | `0036` | the parser took an index of -1 for none, `null` for 0 and one past an `int` for another, and a texture without an index for no texture |
 | `0037` | a buffer's `uri` was opened, or decoded, with the escapes JSON has it in |
 | `0038` | `cgltf_validate` held a primitive's indices to its vertices without the values of their sparse part |
+| `0039` | the parser took the digits an integer starts with, so `1e3` and `1.5` were 1 |
 
 ### Moving the pin
 

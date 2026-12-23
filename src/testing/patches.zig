@@ -489,19 +489,19 @@ test "an index that is negative or no number is refused wherever one is read, an
 
 test "cgltf puts a document's integer in an enum only where the enum is open" {
     const header = @embedFile("cgltf.h");
-    const open = [_][]const u8{ "(cgltf_filter_type)", "(cgltf_wrap_mode)" };
+    const open = [_][]const u8{ "(cgltf_filter_type)", "(cgltf_wrap_mode)", "(cgltf_size)", "(int)" };
     try std.testing.expect(@typeInfo(zcgltf.FilterType).@"enum".mode == .nonexhaustive);
     try std.testing.expect(@typeInfo(zcgltf.WrapMode).@"enum".mode == .nonexhaustive);
     var casts: usize = 0;
     var rest: []const u8 = header;
-    while (std.mem.find(u8, rest, ")cgltf_json_to_")) |at| : (rest = rest[at + 1 ..]) {
+    while (std.mem.find(u8, rest, ")value;")) |at| : (rest = rest[at + 1 ..]) {
         const start = std.mem.findLast(u8, rest[0..at], "(").?;
         const cast = rest[start .. at + 1];
         errdefer std.log.err("{s}", .{cast});
         for (open) |name| {
             if (std.mem.eql(u8, cast, name)) break;
         } else return error.ClosedEnum;
-        casts += 1;
+        casts += @intFromBool(std.mem.startsWith(u8, cast, "(cgltf_") and !std.mem.eql(u8, cast, "(cgltf_size)"));
     }
     try std.testing.expectEqual(@as(usize, 4), casts);
 }
@@ -531,6 +531,113 @@ test "a primitive's indices are held to its vertices as they are read, sparse va
             try std.testing.expectEqual(zcgltf.Result.success, c.document.cgltf_validate(document.data));
             lend(document.data, &case.payload);
             try std.testing.expectEqual(expected, c.document.cgltf_validate(document.data));
+        }
+    }
+}
+
+fn noughts(comptime count: usize) *const [count]u8 {
+    const text: [count]u8 = @splat('0');
+    return &text;
+}
+
+/// Not written as JSON has a number, or none at all.
+const no_numbers = [_][]const u8{ "null", "true", "\"1\"", "[1]", "01", "-01", "+1", ".5", "1.", "1.e1", "1e", "1e+", "1ex", "1x", "1.5.5", "-", "--1", "0x10", "1-1", "NaN", "nan", "Infinity", "1_000" };
+
+test "an integer is the same one with an exponent or a zero fraction, and any other fraction is refused" {
+    const Case = struct { text: []const u8, value: ?usize };
+    const zeros = comptime noughts(200);
+    const cases = comptime [_]Case{
+        .{ .text = "1000", .value = 1000 },
+        .{ .text = "1e3", .value = 1000 },
+        .{ .text = "1E+3", .value = 1000 },
+        .{ .text = "1000.0", .value = 1000 },
+        .{ .text = "0.01e5", .value = 1000 },
+        .{ .text = "1000000e-3", .value = 1000 },
+        .{ .text = "1" ++ zeros ++ "e-197", .value = 1000 },
+        .{ .text = "0." ++ zeros ++ "1e204", .value = 1000 },
+        .{ .text = "1000." ++ zeros ++ "e0", .value = 1000 },
+        .{ .text = "0", .value = 0 },
+        .{ .text = "-0.0", .value = 0 },
+        .{ .text = "0e99999999999999999999", .value = 0 },
+        .{ .text = "2147483647", .value = 2147483647 },
+        .{ .text = "2.147483647e9", .value = 2147483647 },
+        .{ .text = "1.5", .value = null },
+        .{ .text = "-0.5", .value = null },
+        .{ .text = "-1", .value = null },
+        .{ .text = "1e-1", .value = null },
+        .{ .text = "1000." ++ zeros ++ "1", .value = null },
+        .{ .text = "1000." ++ noughts(1000) ++ "1", .value = null },
+        .{ .text = "1e-99999999999999999999", .value = null },
+        .{ .text = "1e99999999999999999999", .value = null },
+        .{ .text = "1" ++ zeros, .value = null },
+    };
+    inline for (cases) |case| {
+        errdefer std.log.err("{s}", .{case.text});
+        const size = parsed("\"buffers\":[{\"byteLength\":" ++ case.text ++ "}]");
+        const int = parsed("\"textures\":[{}],\"materials\":[{\"normalTexture\":{\"index\":0,\"texCoord\":" ++ case.text ++ "}}]");
+        if (case.value) |value| {
+            const sized = try size;
+            defer sized.deinit();
+            try std.testing.expectEqual(value, sized.data.buffers.?[0].size);
+            const counted = try int;
+            defer counted.deinit();
+            try std.testing.expectEqual(value, @as(usize, @intCast(counted.data.materials.?[0].normal_texture.texcoord)));
+        } else {
+            try std.testing.expectError(error.InvalidGltf, size);
+            try std.testing.expectError(error.InvalidGltf, int);
+        }
+    }
+    // An index: the eleventh node, and not the second.
+    inline for (.{ "1e1", "10.0", "10", "100e-1" }) |text| {
+        const document = try parsed("\"nodes\":[{},{},{},{},{},{},{},{},{},{},{\"name\":\"ten\"}],\"scenes\":[{\"nodes\":[" ++ text ++ "]}]");
+        defer document.deinit();
+        try std.testing.expectEqualStrings("ten", std.mem.span(document.data.scenes.?[0].nodes.?[0].name.?));
+    }
+    // An `int`, to both its ends.
+    inline for (.{ "-2147483648", "-2.147483648e9" }) |text| {
+        const document = try parsed("\"samplers\":[{\"wrapT\":" ++ text ++ "}]");
+        defer document.deinit();
+        try std.testing.expectEqual(std.math.minInt(i32), std.mem.bytesToValue(i32, std.mem.asBytes(&document.data.samplers.?[0].wrap_t)));
+    }
+    inline for (.{ "-2147483649", "2147483648" }) |text|
+        try std.testing.expectError(error.InvalidGltf, parsed("\"samplers\":[{\"wrapT\":" ++ text ++ "}]"));
+    const most = std.fmt.comptimePrint("{d}", .{std.math.maxInt(usize)});
+    const sized = try parsed("\"buffers\":[{\"byteLength\":" ++ most ++ "},{\"byteLength\":0." ++ most ++ "e" ++ std.fmt.comptimePrint("{d}", .{most.len}) ++ "}]");
+    defer sized.deinit();
+    for (sized.data.buffers.?[0..2]) |*buffer| try std.testing.expectEqual(std.math.maxInt(usize), buffer.size);
+    try std.testing.expectError(error.InvalidGltf, parsed("\"buffers\":[{\"byteLength\":" ++ most ++ "0}]"));
+}
+
+test "wherever an integer is read, it is read as JSON has it or refused" {
+    const accessor = "\"accessors\":[{\"componentType\":5126,\"count\":1,\"type\":\"SCALAR\"}],";
+    // Each with room for one integer, one it takes, and the same otherwise.
+    const places = [_][4][]const u8{
+        .{ "\"buffers\":[{\"byteLength\":", "}]", "8", "0.8e1" },
+        .{ "\"accessors\":[{\"componentType\":5126,\"type\":\"SCALAR\",\"count\":", "}]", "8", "0.8e1" },
+        .{ "\"nodes\":[{},{}],\"scenes\":[{\"nodes\":[", "]}]", "1", "1.0" },
+        .{ accessor ++ "\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"mode\":", "}]}]", "4", "40e-1" },
+        .{ "\"accessors\":[{\"count\":1,\"type\":\"SCALAR\",\"componentType\":", "}]", "5126", "5.126e3" },
+        .{ "\"buffers\":[{\"byteLength\":1}],\"bufferViews\":[{\"buffer\":0,\"byteLength\":1,\"target\":", "}]", "34962", "34962.0" },
+        .{ "\"samplers\":[{\"magFilter\":", "}]", "9728", "9728e0" },
+        .{ "\"samplers\":[{\"minFilter\":", "}]", "9728", "9728e0" },
+        .{ "\"samplers\":[{\"wrapS\":", "}]", "10497", "10497.0" },
+        .{ "\"samplers\":[{\"wrapT\":", "}]", "10497", "10497.0" },
+        .{ "\"textures\":[{}],\"materials\":[{\"normalTexture\":{\"index\":0,\"extensions\":{\"KHR_texture_transform\":{\"texCoord\":", "}}}}]", "1", "1.0" },
+    };
+    inline for (places, 0..) |place, i| {
+        errdefer std.log.err("place {d}", .{i});
+        inline for (place[2..]) |text| {
+            const document = try parsed(place[0] ++ text ++ place[1]);
+            defer document.deinit();
+            var failure: zcgltf.Failure = .{};
+            try zcgltf.validate(document.data, &failure);
+        }
+        inline for (no_numbers ++ [_][]const u8{ place[2] ++ ".5", place[2] ++ "e-9", "1e30" }) |text| {
+            errdefer std.log.err("{s}", .{text});
+            if (parsed(place[0] ++ text ++ place[1])) |document| {
+                document.deinit();
+                return error.NotRefused;
+            } else |e| try std.testing.expect(e == error.InvalidGltf or e == error.InvalidJson);
         }
     }
 }

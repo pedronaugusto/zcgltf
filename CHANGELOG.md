@@ -67,6 +67,11 @@ or write memory that was not its own. Each of these is in the 0.2.0 tag:
 - `parse` refuses, as `InvalidGltf`, a size that is negative, that a `usize`
   does not hold or that is no number: a negative one was read as 0, and on a
   32-bit target 4294967299 as 3.
+- `parse` refuses, as `InvalidGltf`, an integer with a fraction and one past
+  an `int`, or for a size past a `usize`: `1.5` was 1. So is what is no number
+  by RFC 8259 where an integer is read, such as `null`, `"1"`, `01` or `0x10`:
+  a `mode`, `texCoord`, `wrapS` or `componentType` of `null` was 0.
+  So is a `texCoord` below 0.
 - `nodeTransformWorld` returns `NodeError![16]f32`: `error.NodesLoop` for a
   node whose parents go round.
 - `loadBuffers` takes no options: it allocates and reads through the hooks
@@ -206,6 +211,9 @@ or write memory that was not its own. Each of these is in the 0.2.0 tag:
 - `loadBuffers` takes a buffer's `uri` without the escapes JSON has it in
   (`cgltf.h:1503`): `dir\/b.bin` was a file not found, and a data URI with a
   `\/` in it was not decoded.
+- `parse` reads an integer written with an exponent or a zero fraction, which
+  glTF 2.0 §2.7 allows: `1e3` was 1 (`cgltf.h:2711`, `2721`), so a
+  `byteLength`, a `count` or an index was another number than the file's.
 - `parse` reads a number whole under any locale. Under one with a decimal
   comma it read 1.5 as 1, and said nothing (`cgltf.h:2739`). What is written
   has a point where the locale has a slash too.
