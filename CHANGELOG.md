@@ -123,10 +123,15 @@ or write memory that was not its own. Each of these is in the 0.2.0 tag:
 - `validate` refuses, as `InvalidGltf` by the rule `value_unknown`, a value of
   one of glTF's lists that glTF does not define: a material's `alphaMode`
   "mask", a target path, a sampler's filter or wrap mode.
-- `parse` refuses, as `InvalidGltf`, an index that is negative or no number,
-  and a material's texture with no index (`cgltf.h:2699`). A texture with the
-  index -1, or without one, was a material without the texture, and
-  `"skin":null` was skin 0. An index past an `int` could be another object's.
+- A file that writes -1 for "none" no longer loads. `parse` refuses it as
+  `InvalidGltf` in a node's `mesh`, `skin` or `camera`, a primitive's
+  `material` or `indices`, a texture's `source`, the `scene` and everywhere
+  else one object refers to another. Leave the key out instead, as glTF does
+  for none; 0.2.0 took -1 as if it were not there (`cgltf.h:2699`).
+- `parse` refuses, as `InvalidGltf`, an index that is no number, where
+  `"skin":null` was skin 0; one past an `int`, which could be another
+  object's; and a material's texture with no index, which was a material
+  without the texture.
 - `validate` refuses, as `DataTooShort` by the rule `index_past_vertices`, a
   sparse value past the vertices of a primitive it is an index of. An index
   that a sparse value replaces may be past them, and was refused.
