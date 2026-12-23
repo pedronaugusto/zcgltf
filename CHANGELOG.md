@@ -45,9 +45,9 @@ or write memory that was not its own. Each of these is in the 0.2.0 tag:
   of an exhaustive enum: a `switch` on one is undefined in a release build.
 - `c.access.cgltf_copy_extras_json` wrote up to two bytes past a destination
   as long as the extras or a byte shorter, and before one of no bytes.
-- `validate` climbed from every node to its root (`cgltf.h:1749`): 40,000
-  nodes in one chain, 829 KB of JSON, took it seconds. It passes each node
-  once.
+- `validate` climbed from every node to its root (`cgltf.h:1749`), as many
+  steps as the square of a chain's length, which a document chooses. It
+  passes each node once.
 - `parse` copied a variant mapping's extras once for each of its variants
   (`cgltf.h:3186`), so 100 KB of JSON allocated 1.25 GB. The entries of one
   mapping share one copy.
@@ -87,6 +87,10 @@ or write memory that was not its own. Each of these is in the 0.2.0 tag:
   document without it before. `writeAlloc` returns `SerializeError`.
 - `SerializeError` and `WriteError` name only what the two can return, and
   no more every error `Error` has.
+- `writeAlloc` and `writeFile` read the document's JSON where `parse` was
+  given it, through `Data.json`, to find an extension cgltf dropped; 0.2.0's
+  did not. A caller who frees or changes that input first sets `data.json` to
+  null, and nothing is then found.
 - `validate` allocates, a number for each node, through the hooks the
   document was parsed with, so it can refuse with `OutOfMemory`.
 - `validate` refuses a sparse accessor whose indices or values are
@@ -149,8 +153,7 @@ or write memory that was not its own. Each of these is in the 0.2.0 tag:
   out where the bytes are on every call. `unpackFloats` does it once an
   accessor and takes what it took.
 - Pins aegis 0.5.1, airlock 0.8.2 and retrofit 0.1.1.
-- Development on preflight 0.23.2, under its family policy, and shakedown
-  0.8.1. The hardened tier fuzzes the sanitized test binary alone, the new
+- Development on preflight 0.23.2 and shakedown 0.8.1. The hardened tier fuzzes the sanitized test binary alone, the new
   `test-ubsan` step: Zig keeps a fuzz test's corpus by its name, so fuzzing
   both test binaries had them contend for one.
 - `loadBufferBase64` has a fuzz target, and `ci/preflight.json` names

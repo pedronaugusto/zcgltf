@@ -177,8 +177,8 @@ pub const DataFreeMethod = enum(c_uint) {
     max_enum,
 };
 
-/// `cgltf_extras`: raw extras JSON. upstream keeps
-/// `start_offset`/`end_offset` for old callers; `data` is the null-terminated JSON text, or null.
+/// `cgltf_extras`: raw extras JSON. `data` is the null-terminated text, or
+/// null; upstream keeps `start_offset` and `end_offset` for old callers.
 pub const Extras = extern struct {
     start_offset: Size,
     end_offset: Size,
@@ -705,7 +705,9 @@ pub const Asset = extern struct {
 };
 
 /// `cgltf_data`: the parsed document. Every array is owned by the document
-/// and freed by `cgltf_free`; `json`/`bin` alias the input for a GLB.
+/// and freed by `cgltf_free`. `json`, of a JSON document as of a GLB, and a
+/// GLB's `bin` point into the input, which must outlive the document and stay
+/// as it was: `writeAlloc` and `writeFile` read both.
 pub const Data = extern struct {
     file_type: FileType,
     file_data: ?*anyopaque,
