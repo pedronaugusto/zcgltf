@@ -1,0 +1,35 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Pedro Augusto <16762743+pedronaugusto@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 14:08:17 +0000
+Subject: [PATCH] write the variants of one mapping as one
+
+A mapping of two variants came back as two mappings (cgltf_write.h:538), its
+extras written once for each. Entries that follow one another with the same
+material and the same copy of the extras are written as the one mapping they
+were.
+Upstream's master 85cd62382d, read from source 2026-12-23: still there.
+---
+ cgltf_write.h | 10 +++++++++-
+ 1 file changed, 9 insertions(+), 1 deletion(-)
+
+diff --git a/cgltf_write.h b/cgltf_write.h
+index 44698b3..38f208b 100644
+--- a/cgltf_write.h
++++ b/cgltf_write.h
+@@ -676,7 +676,15 @@ static void cgltf_write_primitive(cgltf_write_context* context, const cgltf_prim
+ 				CGLTF_WRITE_IDXPROP("material", map->material, context->data->materials);
+ 
+ 				cgltf_write_indent(context);
+-				CGLTF_SPRINTF("\"variants\": [%d]", (int)map->variant);
++				CGLTF_SPRINTF("\"variants\": [%zu", map->variant);
++				/* The parser makes an entry of each variant of a mapping, all with its material and its one copy of the extras. */
++				while (i + 1 < prim->mappings_count && map[1].material == map->material && map[1].extras.data == map->extras.data)
++				{
++					++i;
++					++map;
++					CGLTF_SPRINTF(", %zu", map->variant);
++				}
++				CGLTF_SPRINTF("]");
+ 				context->needs_comma = 1;
+ 
+ 				cgltf_write_extras(context, &map->extras);

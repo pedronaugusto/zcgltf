@@ -1,0 +1,64 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Pedro Augusto <16762743+pedronaugusto@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 14:08:17 +0000
+Subject: [PATCH] write an integer accessor's bounds with every digit
+
+cgltf_write printed the min and max of an accessor of integers to 9 digits
+(cgltf_write.h:1100): 4294966784 came out as 4.29496678e+09, which is another
+number and no longer the smallest or largest the accessor holds. What the
+parser rounds as it reads, an integer past 2^24 that a float has not, is
+still rounded.
+Upstream's master 85cd62382d, read from source 2026-12-23: still there.
+---
+ cgltf_write.h | 28 ++++++++++++++++++++++++++--
+ 1 file changed, 26 insertions(+), 2 deletions(-)
+
+diff --git a/cgltf_write.h b/cgltf_write.h
+index 8236dc2..44698b3 100644
+--- a/cgltf_write.h
++++ b/cgltf_write.h
+@@ -431,6 +431,30 @@ static void cgltf_write_boolprop_optional(cgltf_write_context* context, const ch
+ 	}
+ }
+ 
++/* The bounds of an accessor: of integers, every digit of a whole number, which 9 are not for one past 2^30. */
++static void cgltf_write_boundsprop(cgltf_write_context* context, const char* label, const cgltf_float* vals, cgltf_size dim, cgltf_component_type component_type)
++{
++	cgltf_write_indent(context);
++	CGLTF_SPRINTF("\"%s\": [", label);
++	for (cgltf_size i = 0; i < dim; ++i)
++	{
++		if (i != 0)
++		{
++			CGLTF_SPRINTF("%s", ", ");
++		}
++		if (component_type != cgltf_component_type_r_32f && vals[i] >= -2147483648.0f && vals[i] <= 4294967296.0f && vals[i] == (cgltf_float)(long long)vals[i])
++		{
++			CGLTF_SPRINTF("%lld", (long long)vals[i]);
++		}
++		else
++		{
++			cgltf_write_float(context, vals[i]);
++		}
++	}
++	CGLTF_SPRINTF("]");
++	context->needs_comma = 1;
++}
++
+ static void cgltf_write_floatarrayprop(cgltf_write_context* context, const char* label, const cgltf_float* vals, cgltf_size dim)
+ {
+ 	cgltf_write_indent(context);
+@@ -1305,11 +1329,11 @@ static void cgltf_write_accessor(cgltf_write_context* context, const cgltf_acces
+ 	cgltf_write_sizeprop(context, "count", accessor->count, SIZE_MAX);
+ 	if (accessor->has_min)
+ 	{
+-		cgltf_write_floatarrayprop(context, "min", accessor->min, dim);
++		cgltf_write_boundsprop(context, "min", accessor->min, dim, accessor->component_type);
+ 	}
+ 	if (accessor->has_max)
+ 	{
+-		cgltf_write_floatarrayprop(context, "max", accessor->max, dim);
++		cgltf_write_boundsprop(context, "max", accessor->max, dim, accessor->component_type);
+ 	}
+ 	if (accessor->is_sparse)
+ 	{

@@ -1,0 +1,26 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Pedro Augusto <16762743+pedronaugusto@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 14:08:17 +0000
+Subject: [PATCH] write a buffer view's target
+
+cgltf_write left out bufferView.target (cgltf_write.h:583) because a reader
+can infer it. glTF 2.0 has it as a hint at the view's use, which the document
+gave, and the caller was not told it went.
+Upstream's master 85cd62382d, read from source 2026-12-23: still there.
+---
+ cgltf_write.h | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/cgltf_write.h b/cgltf_write.h
+index eda7a73..8236dc2 100644
+--- a/cgltf_write.h
++++ b/cgltf_write.h
+@@ -738,7 +738,7 @@ static void cgltf_write_buffer_view(cgltf_write_context* context, const cgltf_bu
+ 	cgltf_write_sizeprop(context, "byteLength", view->size, (cgltf_size)-1);
+ 	cgltf_write_sizeprop(context, "byteOffset", view->offset, 0);
+ 	cgltf_write_sizeprop(context, "byteStride", view->stride, 0);
+-	// NOTE: We skip writing "target" because the spec says its usage can be inferred.
++	cgltf_write_intprop(context, "target", view->type == cgltf_buffer_view_type_vertices ? 34962 : view->type == cgltf_buffer_view_type_indices ? 34963 : 0, 0);
+ 	if (view->type == cgltf_buffer_view_type_max_enum)
+ 	{
+ 		context->value_unknown = 1;

@@ -1,0 +1,82 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Pedro Augusto <16762743+pedronaugusto@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 14:08:17 +0000
+Subject: [PATCH] write an extension whose list is empty
+
+cgltf_write left out EXT_mesh_gpu_instancing with no attribute, and the
+lights, variants and mappings of a list with nothing in it
+(cgltf_write.h:526, 1041, 1492, 1504), while extensionsUsed went on naming
+the extension. Each is written as the empty list it was: the parser's pointer
+says that there was one.
+Upstream's master 85cd62382d, read from source 2026-12-23: still there.
+---
+ cgltf_write.h | 16 +++++++++-------
+ 1 file changed, 9 insertions(+), 7 deletions(-)
+
+diff --git a/cgltf_write.h b/cgltf_write.h
+index 38f208b..3d3a9a9 100644
+--- a/cgltf_write.h
++++ b/cgltf_write.h
+@@ -640,7 +640,7 @@ static void cgltf_write_primitive(cgltf_write_context* context, const cgltf_prim
+ 	}
+ 	cgltf_write_extras(context, &prim->extras);
+ 
+-	if (prim->has_draco_mesh_compression || prim->mappings_count > 0 || prim->extensions_count > 0)
++	if (prim->has_draco_mesh_compression || prim->mappings || prim->extensions_count > 0)
+ 	{
+ 		cgltf_write_line(context, "\"extensions\": {");
+ 
+@@ -664,7 +664,7 @@ static void cgltf_write_primitive(cgltf_write_context* context, const cgltf_prim
+ 			cgltf_write_line(context, "}");
+ 		}
+ 
+-		if (prim->mappings_count > 0)
++		if (prim->mappings)
+ 		{
+ 			context->extension_flags |= CGLTF_EXTENSION_FLAG_MATERIALS_VARIANTS;
+ 			cgltf_write_line(context, "\"KHR_materials_variants\": {");
+@@ -1253,7 +1253,7 @@ static void cgltf_write_node(cgltf_write_context* context, const cgltf_node* nod
+ 		CGLTF_WRITE_IDXPROP("skin", node->skin, context->data->skins);
+ 	}
+ 
+-	bool has_extension = node->light || (node->has_mesh_gpu_instancing && node->mesh_gpu_instancing.attributes_count > 0) || node->extensions_count > 0;
++	bool has_extension = node->light || node->has_mesh_gpu_instancing || node->extensions_count > 0;
+ 	if(has_extension)
+ 		cgltf_write_line(context, "\"extensions\": {");
+ 
+@@ -1265,7 +1265,7 @@ static void cgltf_write_node(cgltf_write_context* context, const cgltf_node* nod
+ 		cgltf_write_line(context, "}");
+ 	}
+ 
+-	if (node->has_mesh_gpu_instancing && node->mesh_gpu_instancing.attributes_count > 0)
++	if (node->has_mesh_gpu_instancing)
+ 	{
+ 		context->extension_flags |= CGLTF_EXTENSION_FLAG_MESH_GPU_INSTANCING;
+ 		context->required_extension_flags |= CGLTF_EXTENSION_FLAG_MESH_GPU_INSTANCING;
+@@ -1757,12 +1757,13 @@ cgltf_size cgltf_write(const cgltf_options* options, char* buffer, cgltf_size si
+ 		cgltf_write_line(context, "]");
+ 	}
+ 
+-	if (data->lights_count > 0 || data->variants_count > 0 || data->data_extensions_count > 0)
++	if (data->lights || data->variants || data->data_extensions_count > 0)
+ 	{
+ 		cgltf_write_line(context, "\"extensions\": {");
+ 
+-		if (data->lights_count > 0)
++		if (data->lights)
+ 		{
++			context->extension_flags |= CGLTF_EXTENSION_FLAG_LIGHTS_PUNCTUAL;
+ 			cgltf_write_line(context, "\"KHR_lights_punctual\": {");
+ 			cgltf_write_line(context, "\"lights\": [");
+ 			for (cgltf_size i = 0; i < data->lights_count; ++i)
+@@ -1773,8 +1774,9 @@ cgltf_size cgltf_write(const cgltf_options* options, char* buffer, cgltf_size si
+ 			cgltf_write_line(context, "}");
+ 		}
+ 
+-		if (data->variants_count)
++		if (data->variants)
+ 		{
++			context->extension_flags |= CGLTF_EXTENSION_FLAG_MATERIALS_VARIANTS;
+ 			cgltf_write_line(context, "\"KHR_materials_variants\": {");
+ 			cgltf_write_line(context, "\"variants\": [");
+ 			for (cgltf_size i = 0; i < data->variants_count; ++i)

@@ -33,9 +33,12 @@ fn holds(from: std.json.Value, to: std.json.Value) !void {
         },
         .string => |text| if (to != .string or !std.mem.eql(u8, text, to.string)) return error.Changed,
         .float => if (try number(from) != try number(to)) return error.Changed,
-        .integer => |integer| if (to == .integer) {
-            if (to.integer != integer) return error.Changed;
-        } else if (try number(from) != try number(to)) return error.Changed,
+        // Whole, whatever it is spelled as: a float near it is another number.
+        .integer => |integer| switch (to) {
+            .integer => |other| if (other != integer) return error.Changed,
+            .float => |float| if (float != @as(f64, @floatFromInt(integer))) return error.Changed,
+            else => return error.Changed,
+        },
         .bool, .null, .number_string => if (!std.meta.eql(from, to)) return error.Changed,
     }
 }
@@ -61,6 +64,7 @@ test expectHolds {
         "{\"a\":[1,0.1,{\"b\":false}],\"c\":\"d\",\"e\":4294967295}",
         "{\"a\":[1,0.1,{\"b\":true}],\"c\":\"e\",\"e\":4294967295}",
         "{\"a\":[1,0.1,{\"b\":true}],\"c\":\"d\",\"e\":4294967296}",
+        "{\"a\":[1,0.1,{\"b\":true}],\"c\":\"d\",\"e\":4.29496730e+09}",
     };
     for (changed) |written| try std.testing.expectError(error.Changed, compare(gpa, source, written));
 }
@@ -71,6 +75,16 @@ const accessor = "\"accessors\":[{\"componentType\":5126,\"count\":1,\"type\":\"
 
 /// Documents that say what the writer once lost, one kind each.
 const said = [_][]const u8{
+    "\"bufferViews\":[{\"buffer\":0,\"byteLength\":4,\"target\":34962},{\"buffer\":0,\"byteLength\":4,\"target\":34963}],\"buffers\":[{\"byteLength\":4}]",
+    // Integers a float holds and nine digits do not.
+    "\"accessors\":[{\"componentType\":5125,\"count\":1,\"type\":\"VEC2\",\"min\":[1073741952,0],\"max\":[4294966784,3000000000]}]",
+    "\"materials\":[{},{}],\"meshes\":[{\"primitives\":[{\"attributes\":{},\"extensions\":{\"KHR_materials_variants\":{\"mappings\":[" ++
+        "{\"material\":0,\"variants\":[0,2],\"extras\":{\"a\":1}},{\"material\":0,\"variants\":[3],\"extras\":{\"a\":1}},{\"material\":1,\"variants\":[1]}]}}}]}]",
+    // Lists with nothing in them.
+    "\"extensionsUsed\":[\"KHR_lights_punctual\",\"KHR_materials_variants\",\"EXT_mesh_gpu_instancing\"]," ++
+        "\"extensions\":{\"KHR_lights_punctual\":{\"lights\":[]},\"KHR_materials_variants\":{\"variants\":[]}}," ++
+        "\"nodes\":[{\"extensions\":{\"EXT_mesh_gpu_instancing\":{\"attributes\":{}}}}]," ++
+        "\"meshes\":[{\"primitives\":[{\"attributes\":{},\"extensions\":{\"KHR_materials_variants\":{\"mappings\":[]}}}]}]",
     // A path the parser has no name for.
     accessor ++ "\"animations\":[{\"samplers\":[{\"input\":0,\"output\":0,\"interpolation\":\"STEP\"}],\"channels\":[{\"sampler\":0,\"target\":{\"path\":\"pointer\",\"extensions\":{\"KHR_animation_pointer\":{\"pointer\":\"/nodes/0/scale\"}}}}]}]",
 };

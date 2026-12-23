@@ -124,6 +124,10 @@ which read upstream with a hostile document in mind:
 | `0025` | the size of the parser's tokens wrapped, and they were written past the block |
 | `0026` | `cgltf_validate` climbed from every node to its root, the square of a chain's length |
 | `0027` | a variant mapping's extras were copied for each of its variants: 1.25 GB for 100 KB of JSON |
+| `0028` | the writer left out a buffer view's `target` |
+| `0029` | the writer cut the bounds of an accessor of integers to 9 digits |
+| `0030` | the writer made a mapping of each variant of one |
+| `0031` | the writer left out an extension whose list is empty |
 
 ### Moving the pin
 
@@ -239,6 +243,16 @@ which read upstream with a hostile document in mind:
   caller who moves the objects an index in it names mends it. Extras the
   parser drops in the same places are not refused: no name in the document
   promises them.
+- **What the writer does not keep.** The parser has no place for these, or
+  the writer no way to tell them, and nothing refuses them:
+  - an integer in an accessor's `min` or `max` past 2^24 that a float has
+    not: `cgltf_accessor` holds floats, so 16777217 is 16777216 once read;
+  - a `KHR_materials_variants` mapping's `name`, and a mapping of no
+    variants; two neighbours of one material and no extras become one;
+  - an `alphaCutoff` on a material that is not `MASK`, where it says nothing;
+  - extras on what cgltf keeps no extras for, as below;
+  - a value equal to glTF's default, a key glTF does not define, and a
+    number's spelling.
 - **Deprecated upstream:** `cgltf_copy_extras_json` (`cgltf.h:886`), bound
   but not wrapped, since `Extras.data` carries the same span; `Extras`'s
   `start_offset` and `end_offset` (`cgltf.h:263`, `264`), mirrored because a
