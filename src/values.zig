@@ -39,6 +39,24 @@ pub fn unknown(data: *const t.Data) ?Object {
     return null;
 }
 
+/// The first object with a value glTF does not define, or null: those of
+/// `unknown`, and a sampler with a filter or a wrap mode that is none of its
+/// own, which the writer can still write.
+pub fn undefinedValue(data: *const t.Data) ?Object {
+    if (unknown(data)) |object| return object;
+    for (span.of(t.Sampler, data.samplers, data.samplers_count), 0..) |*sampler, i| {
+        switch (sampler.mag_filter) {
+            .undefined, .nearest, .linear => {},
+            else => return .sampler(i),
+        }
+        if (std.enums.tagName(t.FilterType, sampler.min_filter) == null) return .sampler(i);
+        for ([_]t.WrapMode{ sampler.wrap_s, sampler.wrap_t }) |mode| {
+            if (std.enums.tagName(t.WrapMode, mode) == null) return .sampler(i);
+        }
+    }
+    return null;
+}
+
 fn isUnknown(value: anytype) bool {
     return value == .invalid or value == .max_enum;
 }

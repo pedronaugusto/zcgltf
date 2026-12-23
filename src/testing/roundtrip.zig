@@ -138,6 +138,43 @@ test "a value the parser did not know is refused by the object that holds it, an
         try std.testing.expectEqual(@as(usize, 0), zcgltf.c.write.cgltf_write(&options, null, 0, parsed.data));
         try std.testing.expectError(error.InvalidGltf, zcgltf.writeAlloc(std.testing.allocator, &options, parsed.data, &failure));
         try std.testing.expectEqualSlices(zcgltf.Frame, &.{.{ .call = .write, .rule = .value_unknown, .object = case[1] }}, failure.frames());
+        failure = .{};
+        try std.testing.expectError(error.InvalidGltf, zcgltf.validate(parsed.data, &failure));
+        // An accessor's have rules of their own.
+        try std.testing.expectEqual(case[1], failure.frames()[0].object);
+        if (case[1].kind != .accessor) try std.testing.expectEqual(.value_unknown, failure.frames()[0].rule);
+    }
+}
+
+test "validate refuses a sampler's value glTF does not define, which is written back as it was" {
+    const gpa = std.testing.allocator;
+    var options = std.mem.zeroes(zcgltf.Options);
+    inline for (.{
+        .{ "\"magFilter\":9729,\"minFilter\":9987,\"wrapS\":33071,\"wrapT\":33648", true },
+        .{ "\"wrapS\":5", false },
+        .{ "\"wrapT\":-1", false },
+        .{ "\"minFilter\":5", false },
+        .{ "\"magFilter\":5", false },
+        // One of the filters, and none a magnification has.
+        .{ "\"magFilter\":9987", false },
+    }) |case| {
+        errdefer std.log.err("{s}", .{case[0]});
+        var failure: zcgltf.Failure = .{};
+        const parsed = try zcgltf.parse(&options, .init(head ++ "\"samplers\":[{},{" ++ case[0] ++ "}]}"), &failure);
+        defer parsed.deinit();
+        if (case[1]) try zcgltf.validate(parsed.data, &failure) else {
+            try std.testing.expectError(error.InvalidGltf, zcgltf.validate(parsed.data, &failure));
+            try std.testing.expectEqualSlices(zcgltf.Frame, &.{.{ .call = .validate, .rule = .value_unknown, .object = .sampler(1) }}, failure.frames());
+        }
+        const written = try zcgltf.writeAlloc(gpa, &options, parsed.data, &failure);
+        defer gpa.free(written);
+        const again = try zcgltf.parse(&options, .init(written), &failure);
+        defer again.deinit();
+        const samplers = .{ &parsed.data.samplers.?[1], &again.data.samplers.?[1] };
+        try std.testing.expectEqual(samplers[0].wrap_s, samplers[1].wrap_s);
+        try std.testing.expectEqual(samplers[0].wrap_t, samplers[1].wrap_t);
+        try std.testing.expectEqual(samplers[0].min_filter, samplers[1].min_filter);
+        try std.testing.expectEqual(samplers[0].mag_filter, samplers[1].mag_filter);
     }
 }
 

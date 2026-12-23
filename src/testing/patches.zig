@@ -455,3 +455,22 @@ test "the entries of mappings are freed once in any order a caller puts them" {
         }
     }
 }
+
+test "cgltf puts a document's integer in an enum only where the enum is open" {
+    const header = @embedFile("cgltf.h");
+    const open = [_][]const u8{ "(cgltf_filter_type)", "(cgltf_wrap_mode)" };
+    try std.testing.expect(@typeInfo(zcgltf.FilterType).@"enum".mode == .nonexhaustive);
+    try std.testing.expect(@typeInfo(zcgltf.WrapMode).@"enum".mode == .nonexhaustive);
+    var casts: usize = 0;
+    var rest: []const u8 = header;
+    while (std.mem.find(u8, rest, ")cgltf_json_to_")) |at| : (rest = rest[at + 1 ..]) {
+        const start = std.mem.findLast(u8, rest[0..at], "(").?;
+        const cast = rest[start .. at + 1];
+        errdefer std.log.err("{s}", .{cast});
+        for (open) |name| {
+            if (std.mem.eql(u8, cast, name)) break;
+        } else return error.ClosedEnum;
+        casts += 1;
+    }
+    try std.testing.expectEqual(@as(usize, 4), casts);
+}

@@ -92,9 +92,9 @@ pub const Rule = enum {
     /// The document holds a float that is infinite or not a number, which
     /// JSON cannot write.
     number_not_finite,
-    /// A value that is one of a list, as a primitive's mode is, is none of
-    /// glTF's: the parser did not know it, so there is nothing to write;
-    /// `object` holds it.
+    /// A value that is one of a list, as a primitive's mode or a material's
+    /// `alphaMode` is, is none of glTF's; `object` holds it. A write refuses
+    /// it where there is nothing to write for it, `validate` always.
     value_unknown,
     /// The document's JSON gives an extension to an object cgltf keeps none
     /// for, so what would be written names an extension it lost.
@@ -123,7 +123,7 @@ pub const Object = struct {
     /// Meaningful only when `kind` is not `none`, and 0 when it is.
     index: u64 = 0,
 
-    pub const Kind = enum { none, accessor, animation, buffer, buffer_view, camera, light, material, mesh, node };
+    pub const Kind = enum { none, accessor, animation, buffer, buffer_view, camera, light, material, mesh, node, sampler };
 
     pub const none: Object = .{};
 
@@ -161,6 +161,10 @@ pub const Object = struct {
 
     pub fn node(index: usize) Object {
         return .{ .kind = .node, .index = index };
+    }
+
+    pub fn sampler(index: usize) Object {
+        return .{ .kind = .sampler, .index = index };
     }
 };
 

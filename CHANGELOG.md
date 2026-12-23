@@ -105,6 +105,9 @@ or write memory that was not its own. Each of these is in the 0.2.0 tag:
   indices that share a view, so each can refuse with `OutOfMemory`.
 - `cgltf_validate` refuses a primitive whose index accessor is not one of the
   document's.
+- `validate` refuses, as `InvalidGltf` by the rule `value_unknown`, a value of
+  one of glTF's lists that glTF does not define: a material's `alphaMode`
+  "mask", a target path, a sampler's filter or wrap mode.
 - `validate` refuses a sparse accessor whose indices or values are
   misaligned, which glTF 2.0.1 §5.3.1 and §5.4 forbid.
 - `parse`, `parseFile`, `loadBuffers`, `loadBufferBase64`, `validate`,

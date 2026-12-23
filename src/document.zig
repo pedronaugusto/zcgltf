@@ -7,6 +7,7 @@ const c = @import("c.zig");
 const claims = @import("claims.zig");
 const index_bounds = @import("index_bounds.zig");
 const span = @import("span.zig");
+const values = @import("values.zig");
 const t = c.types;
 const failure_ = @import("failure.zig");
 const memory = @import("memory.zig");
@@ -134,13 +135,14 @@ pub fn decodeUri(uri: [:0]u8) []u8 {
 }
 
 /// Every view inside its buffer, every accessor and its sparse parts inside
-/// their views and aligned, required attributes, no node its own ancestor.
-/// zcgltf's own refusals name the rule and the object, cgltf's neither. What
-/// indices say is checked once the buffers are loaded; sparse ones that do not
-/// strictly increase (glTF 2.0.1 §5.2.2) are taken, the last value winning.
-/// Allocates through the document's hooks, and frees.
+/// their views and aligned, required attributes, no node its own ancestor, no
+/// value of a list that glTF does not define. zcgltf's own refusals name the
+/// rule and the object, cgltf's neither. What indices say is checked once the
+/// buffers are loaded; sparse ones that do not strictly increase (glTF 2.0.1
+/// §5.2.2) are taken. Allocates through the document's hooks, and frees.
 pub fn validate(data: *t.Data, failure: *Failure) Error!void {
     try checkClaims(data, failure);
+    if (values.undefinedValue(data)) |object| return failure_.refuse(failure, .validate, .value_unknown, object, error.InvalidGltf);
     try checkAlignment(data, failure);
     const result = c.document.cgltf_validate(data);
     if (result == .data_too_short) {
