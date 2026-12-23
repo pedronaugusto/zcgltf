@@ -167,6 +167,13 @@ which read upstream with a hostile document in mind:
   yields a garbage index. `indexOf` refuses an object that is not an
   element of the document's array, by address, before the helper runs, and
   brands the index with its type.
+- **A key given twice in one object** is not refused as such: glTF 2.0
+  (Specification.adoc, read 2026-12-23) says that keys should be unique, and
+  that a client should use the last value. cgltf does that for a number, a
+  flag, an index and a word of a list. A value it allocates for, as a name, an
+  array, the attributes or the extras, is refused as `InvalidGltf` the second
+  time, and two objects under one key are read into one, the later member
+  last. A test gives each key of its documents twice.
 - **Accessor and view reads trust the document.** Upstream's readers add the
   document's offsets and strides to a pointer and read (`cgltf.h:2371`,
   `2515`, `2534`), on the word of a `cgltf_validate` that nobody has to have

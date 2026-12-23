@@ -116,3 +116,66 @@ test "a variant that is no index is invalid glTF, whatever number it is" {
             "\"KHR_materials_variants\":{\"mappings\":[{\"material\":0,\"variants\":[" ++ variant ++ "]}]}}}]}]}"));
     }
 }
+
+/// The end of the string, the object, the array or the plain value that
+/// starts at `at` of `json`, which is well formed and has no space there.
+fn valueEnd(json: []const u8, at: usize) usize {
+    var depth: usize = 0;
+    var i = at;
+    while (true) : (i += 1) switch (json[i]) {
+        '"' => {
+            i += 1;
+            while (json[i] != '"') : (i += 1) if (json[i] == '\\') {
+                i += 1;
+            };
+            if (depth == 0) return i + 1;
+        },
+        '{', '[' => depth += 1,
+        '}', ']' => {
+            if (depth == 0) return i;
+            depth -= 1;
+            if (depth == 0) return i + 1;
+        },
+        ',' => if (depth == 0) return i,
+        else => {},
+    };
+}
+
+test "a key given twice is refused where cgltf allocates for it, and leaks nothing anywhere" {
+    var taken: usize = 0;
+    var refused: usize = 0;
+    for ([_][]const u8{ documents.triangle, documents.everything, documents.named }) |document| {
+        var at: usize = 0;
+        while (std.mem.findScalarPos(u8, document, at, '"')) |key| {
+            const key_end = valueEnd(document, key);
+            at = key_end;
+            if (key_end == document.len or document[key_end] != ':') continue;
+            const end = valueEnd(document, key_end + 1);
+            errdefer std.log.err("{s}", .{document[key..end]});
+            const twice = try std.mem.concat(std.testing.allocator, u8, &.{ document[0..end], ",", document[key..] });
+            defer std.testing.allocator.free(twice);
+            if (parseOnce(std.testing.allocator, twice)) |_| {
+                taken += 1;
+            } else |e| {
+                try std.testing.expectEqual(error.InvalidGltf, e);
+                refused += 1;
+            }
+        }
+    }
+    try std.testing.expect(taken > 50 and refused > 50);
+}
+
+test "of a number given twice the last counts, and two objects under one key are read into one" {
+    var options = std.mem.zeroes(zcgltf.Options);
+    options.memory = zcgltf.memoryOptions(&std.testing.allocator);
+    var failure: zcgltf.Failure = .{};
+    const parsed = try zcgltf.parse(&options, .init(
+        \\{"asset":{"version":"2.0"},"accessors":[{"componentType":5126,"count":1,"count":3,"type":"VEC3","type":"VEC2"}],
+        \\"materials":[{"pbrMetallicRoughness":{"metallicFactor":0.25},"pbrMetallicRoughness":{"roughnessFactor":0.5}}]}
+    ), &failure);
+    defer parsed.deinit();
+    try std.testing.expectEqual(@as(usize, 3), parsed.data.accessors.?[0].count);
+    try std.testing.expectEqual(zcgltf.Type.vec2, parsed.data.accessors.?[0].type);
+    const material = &parsed.data.materials.?[0].pbr_metallic_roughness;
+    try std.testing.expectEqual([2]f32{ 0.25, 0.5 }, .{ material.metallic_factor, material.roughness_factor });
+}
