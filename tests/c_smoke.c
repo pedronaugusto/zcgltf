@@ -7,6 +7,7 @@
 #include <cgltf.h>
 #include <cgltf_write.h>
 
+#include <locale.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -15,6 +16,33 @@ static const char k_gltf[] =
     "\"scene\":0,"
     "\"scenes\":[{\"nodes\":[0]}],"
     "\"nodes\":[{\"name\":\"root\"}]}";
+
+/* A number is written with a point where the locale's is a comma. Returns 0
+ * when it is, or when the machine has no such locale, which is printed. */
+static int check_comma_locale(const cgltf_options* options, cgltf_data* data) {
+    static const char* const names[] = {"de-DE", "de_DE.UTF-8", "de_DE", "fr_FR.UTF-8"};
+    char json[1024];
+    char number[16];
+    size_t i;
+    const char* set = NULL;
+
+    for (i = 0; !set && i < sizeof(names) / sizeof(names[0]); ++i)
+        set = setlocale(LC_NUMERIC, names[i]);
+    snprintf(number, sizeof(number), "%.1f", 0.5);
+    if (!set || strcmp(number, "0,5") != 0) {
+        setlocale(LC_NUMERIC, "C");
+        printf("no locale with a decimal comma here: not checked\n");
+        return 0;
+    }
+    data->nodes[0].has_translation = 1;
+    data->nodes[0].translation[0] = 0.5f;
+    if (cgltf_write(options, json, sizeof(json), data) == 0 || !strstr(json, "[0.5, 0, 0]")) {
+        fprintf(stderr, "written under a decimal comma: %s\n", json);
+        return 1;
+    }
+    setlocale(LC_NUMERIC, "C");
+    return 0;
+}
 
 int main(void) {
     cgltf_options options;
@@ -51,6 +79,8 @@ int main(void) {
         fprintf(stderr, "cgltf_write returned 0 for a valid document\n");
         return 1;
     }
+
+    if (check_comma_locale(&options, data) != 0) return 1;
 
     cgltf_free(data);
     printf("zcgltf c smoke test passed\n");
