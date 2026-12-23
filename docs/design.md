@@ -130,7 +130,7 @@ which read upstream with a hostile document in mind:
 | `0028` | the writer left out a buffer view's `target` |
 | `0029` | the writer cut the bounds of an accessor of integers to 9 digits |
 | `0030` | the writer made a mapping of each variant of one |
-| `0031` | the writer left out an extension whose list is empty |
+| `0031` | the writer left out an extension whose list is empty and went on naming it as used |
 | `0032` | the parser called a refused allocation of an attribute's name invalid glTF, and a variant of -2 out of memory |
 | `0033` | the parser read `1.5` as 1 under a locale with a decimal comma, and the writer undid a comma but no other decimal point |
 | `0034` | a size past what a `cgltf_size` holds was cut to its low bits on a 32-bit target, and a negative one was 0 |
@@ -258,6 +258,10 @@ which read upstream with a hostile document in mind:
   - a `KHR_materials_variants` mapping's `name`, and a mapping of no
     variants; two neighbours of one material and no extras become one;
   - an `alphaCutoff` on a material that is not `MASK`, where it says nothing;
+  - `KHR_lights_punctual`, `KHR_materials_variants` or
+    `EXT_mesh_gpu_instancing` with nothing in its list, and its name in
+    `extensionsUsed` and `extensionsRequired`: the schemas of the first two
+    (KhronosGroup/glTF, read 2026-12-23) ask for one item at least;
   - extras on what cgltf keeps no extras for, as below;
   - a value equal to glTF's default, a key glTF does not define, and a
     number's spelling.

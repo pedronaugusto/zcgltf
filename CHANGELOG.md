@@ -206,10 +206,10 @@ or write memory that was not its own. Each of these is in the 0.2.0 tag:
 - An animation channel's path `pointer`, of `KHR_animation_pointer`, is
   written back; it became `invalid`.
 - A document written has its buffer views' `target`, every digit of an
-  integer accessor's `min` and `max`, one mapping for the variants of one,
-  and `EXT_mesh_gpu_instancing`, `KHR_lights_punctual` and
-  `KHR_materials_variants` where their list is empty.
-  `docs/design.md` lists what the writer does not keep.
+  integer accessor's `min` and `max`, and one mapping for the variants of
+  one. It no longer names `KHR_lights_punctual`, `KHR_materials_variants` or
+  `EXT_mesh_gpu_instancing` as used when the list of it is empty, which it
+  never wrote. `docs/design.md` lists what the writer does not keep.
 - `KHR_materials_anisotropy`'s strength is written under its name,
   `anisotropyStrength`; under the one it had, the next read lost it.
 - `FileReader` takes a read that returns nothing for what it is, and reads

@@ -80,11 +80,6 @@ const said = [_][]const u8{
     "\"accessors\":[{\"componentType\":5125,\"count\":1,\"type\":\"VEC2\",\"min\":[1073741952,0],\"max\":[4294966784,3000000000]}]",
     "\"materials\":[{},{}],\"meshes\":[{\"primitives\":[{\"attributes\":{},\"extensions\":{\"KHR_materials_variants\":{\"mappings\":[" ++
         "{\"material\":0,\"variants\":[0,2],\"extras\":{\"a\":1}},{\"material\":0,\"variants\":[3],\"extras\":{\"a\":1}},{\"material\":1,\"variants\":[1]}]}}}]}]",
-    // Lists with nothing in them.
-    "\"extensionsUsed\":[\"KHR_lights_punctual\",\"KHR_materials_variants\",\"EXT_mesh_gpu_instancing\"]," ++
-        "\"extensions\":{\"KHR_lights_punctual\":{\"lights\":[]},\"KHR_materials_variants\":{\"variants\":[]}}," ++
-        "\"nodes\":[{\"extensions\":{\"EXT_mesh_gpu_instancing\":{\"attributes\":{}}}}]," ++
-        "\"meshes\":[{\"primitives\":[{\"attributes\":{},\"extensions\":{\"KHR_materials_variants\":{\"mappings\":[]}}}]}]",
     // A path the parser has no name for.
     accessor ++ "\"animations\":[{\"samplers\":[{\"input\":0,\"output\":0,\"interpolation\":\"STEP\"}],\"channels\":[{\"sampler\":0,\"target\":{\"path\":\"pointer\",\"extensions\":{\"KHR_animation_pointer\":{\"pointer\":\"/nodes/0/scale\"}}}}]}]",
 };
@@ -134,5 +129,49 @@ test "a value the parser did not know is refused by the object that holds it, an
         try std.testing.expectEqual(@as(usize, 0), zcgltf.c.write.cgltf_write(&options, null, 0, parsed.data));
         try std.testing.expectError(error.InvalidGltf, zcgltf.writeAlloc(std.testing.allocator, &options, parsed.data, &failure));
         try std.testing.expectEqualSlices(zcgltf.Frame, &.{.{ .call = .write, .rule = .value_unknown, .object = case[1] }}, failure.frames());
+    }
+}
+
+test "an extension whose list is empty is written nowhere, and neither is its name" {
+    const gpa = std.testing.allocator;
+    const lists = [_][]const u8{ "KHR_lights_punctual", "KHR_materials_variants", "EXT_mesh_gpu_instancing" };
+    const names = "[\"KHR_lights_punctual\",\"KHR_materials_variants\",\"EXT_mesh_gpu_instancing\"";
+    const document = head ++ "\"extensionsUsed\":" ++ names ++ ",\"VENDOR_a\"],\"extensionsRequired\":" ++ names ++ "]," ++
+        accessor ++ "\"materials\":[{}],\"extensions\":{\"KHR_lights_punctual\":{\"lights\":[{\"type\":\"point\"}]},\"KHR_materials_variants\":{\"variants\":[{\"name\":\"v\"}]}}," ++
+        "\"nodes\":[{\"extensions\":{\"EXT_mesh_gpu_instancing\":{\"attributes\":{\"TRANSLATION\":0}}}}]," ++
+        "\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"extensions\":{\"KHR_materials_variants\":{\"mappings\":[{\"material\":0,\"variants\":[0]}]}}}]}]}";
+    var options = std.mem.zeroes(zcgltf.Options);
+    options.memory = zcgltf.memoryOptions(&gpa);
+    var failure: zcgltf.Failure = .{};
+    // Each of the three emptied or not, in every combination.
+    for (0..8) |emptied| {
+        const parsed = try zcgltf.parse(&options, .init(document), &failure);
+        defer parsed.deinit();
+        const data = parsed.data;
+        const primitive = &data.meshes.?[0].primitives.?[0];
+        const instancing = &data.nodes.?[0].mesh_gpu_instancing;
+        const counts = [_]*usize{ &data.lights_count, &data.variants_count, &primitive.mappings_count, &instancing.attributes_count };
+        const whole = [_]usize{ 1, 1, 1, 1 };
+        const gone = [_]bool{ emptied & 1 != 0, emptied & 2 != 0, emptied & 2 != 0, emptied & 4 != 0 };
+        for (counts, gone) |count, empty| if (empty) {
+            count.* = 0;
+        };
+        // What was allocated is freed by its count.
+        defer for (counts, whole) |count, all| {
+            count.* = all;
+        };
+        const written = try zcgltf.writeAlloc(gpa, &options, data, &failure);
+        defer gpa.free(written);
+        errdefer std.log.err("{d}:\n{s}", .{ emptied, written });
+        for (lists, 0..) |name, i| {
+            const empty = (emptied >> @intCast(i)) & 1 != 0;
+            // Used, required, and where it is: twice for the variants.
+            const times: usize = if (empty) 0 else if (i == 1) 4 else 3;
+            try std.testing.expectEqual(times, std.mem.count(u8, written, name));
+        }
+        try std.testing.expectEqual(@intFromBool(emptied != 7), std.mem.count(u8, written, "extensionsRequired"));
+        try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, written, "VENDOR_a"));
+        const again = try zcgltf.parse(&options, .init(written), &failure);
+        again.deinit();
     }
 }

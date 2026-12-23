@@ -1,0 +1,94 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Pedro Augusto <16762743+pedronaugusto@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 14:08:17 +0000
+Subject: [PATCH] leave out the name of an extension whose list is empty
+
+cgltf_write leaves out the lights, the variants and the mappings of a list
+with nothing in it, and an EXT_mesh_gpu_instancing with no attribute
+(cgltf_write.h:526, 1041, 1492, 1504), and extensionsUsed went on naming the
+extension. The schemas of the first three ask for one item at least, so the
+empty list is not written; its name now goes with it.
+Upstream's master 85cd62382d, read from source 2026-12-23: still there.
+---
+ cgltf_write.h | 54 ++++++++++++++++++++++++++++++++-------------------
+ 1 file changed, 34 insertions(+), 20 deletions(-)
+
+diff --git a/cgltf_write.h b/cgltf_write.h
+index 38f208b..91eb83a 100644
+--- a/cgltf_write.h
++++ b/cgltf_write.h
+@@ -1601,6 +1601,38 @@ static void cgltf_write_extensions(cgltf_write_context* context, uint32_t extens
+ 	}
+ }
+ 
++/* Whether the name is of an extension that is a list, and no list of it with anything in it was written. */
++static cgltf_bool cgltf_lists_nothing(const cgltf_write_context* context, const char* name)
++{
++	return (!(context->extension_flags & CGLTF_EXTENSION_FLAG_LIGHTS_PUNCTUAL) && strcmp(name, "KHR_lights_punctual") == 0) ||
++		(!(context->extension_flags & CGLTF_EXTENSION_FLAG_MATERIALS_VARIANTS) && strcmp(name, "KHR_materials_variants") == 0) ||
++		(!(context->extension_flags & CGLTF_EXTENSION_FLAG_MESH_GPU_INSTANCING) && strcmp(name, "EXT_mesh_gpu_instancing") == 0);
++}
++
++/* The document's own names, then those of the flagged extensions it does not name; no list when there is no name. */
++static void cgltf_write_extension_names(cgltf_write_context* context, const char* line, uint32_t extension_flags, char** names, cgltf_size names_count)
++{
++	cgltf_bool any = extension_flags != 0;
++	for (cgltf_size i = 0; i < names_count && !any; ++i)
++	{
++		any = !cgltf_lists_nothing(context, names[i]);
++	}
++	if (!any)
++	{
++		return;
++	}
++	cgltf_write_line(context, line);
++	for (cgltf_size i = 0; i < names_count; ++i)
++	{
++		if (!cgltf_lists_nothing(context, names[i]))
++		{
++			cgltf_write_stritem(context, names[i]);
++		}
++	}
++	cgltf_write_extensions(context, extension_flags, names, names_count);
++	cgltf_write_line(context, "]");
++}
++
+ cgltf_size cgltf_write(const cgltf_options* options, char* buffer, cgltf_size size, const cgltf_data* data)
+ {
+ 	(void)options;
+@@ -1790,16 +1822,7 @@ cgltf_size cgltf_write(const cgltf_options* options, char* buffer, cgltf_size si
+ 		cgltf_write_line(context, "}");
+ 	}
+ 
+-	if (context->extension_flags != 0 || data->extensions_used_count > 0)
+-	{
+-		cgltf_write_line(context, "\"extensionsUsed\": [");
+-		for (cgltf_size i = 0; i < data->extensions_used_count; ++i)
+-		{
+-			cgltf_write_stritem(context, data->extensions_used[i]);
+-		}
+-		cgltf_write_extensions(context, context->extension_flags, data->extensions_used, data->extensions_used_count);
+-		cgltf_write_line(context, "]");
+-	}
++	cgltf_write_extension_names(context, "\"extensionsUsed\": [", context->extension_flags, data->extensions_used, data->extensions_used_count);
+ 
+ 	// Of an extension the document lists as used, it has said too whether it is required.
+ 	if (cgltf_lists_extension(data->extensions_used, data->extensions_used_count, "KHR_draco_mesh_compression"))
+@@ -1811,16 +1834,7 @@ cgltf_size cgltf_write(const cgltf_options* options, char* buffer, cgltf_size si
+ 		context->required_extension_flags &= ~CGLTF_EXTENSION_FLAG_MESH_GPU_INSTANCING;
+ 	}
+ 
+-	if (context->required_extension_flags != 0 || data->extensions_required_count > 0)
+-	{
+-		cgltf_write_line(context, "\"extensionsRequired\": [");
+-		for (cgltf_size i = 0; i < data->extensions_required_count; ++i)
+-		{
+-			cgltf_write_stritem(context, data->extensions_required[i]);
+-		}
+-		cgltf_write_extensions(context, context->required_extension_flags, data->extensions_required, data->extensions_required_count);
+-		cgltf_write_line(context, "]");
+-	}
++	cgltf_write_extension_names(context, "\"extensionsRequired\": [", context->required_extension_flags, data->extensions_required, data->extensions_required_count);
+ 
+ 	cgltf_write_extras(context, &data->extras);
+ 

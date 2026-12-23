@@ -43,7 +43,7 @@ index 81e1c63..81a4ae7 100644
  #ifndef CGLTF_ATOLL
  #define CGLTF_ATOLL(str) atoll(str)
 diff --git a/cgltf_write.h b/cgltf_write.h
-index 3d3a9a9..3855435 100644
+index 91eb83a..3ff1f57 100644
 --- a/cgltf_write.h
 +++ b/cgltf_write.h
 @@ -68,6 +68,7 @@ cgltf_size cgltf_write(const cgltf_options* options, char* buffer, cgltf_size si
