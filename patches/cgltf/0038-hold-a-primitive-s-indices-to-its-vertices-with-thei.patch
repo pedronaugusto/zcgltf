@@ -1,0 +1,314 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Pedro Augusto <16762743+pedronaugusto@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 22:52:58 +0000
+Subject: [PATCH] hold a primitive's indices to its vertices with their sparse
+ values in place
+
+cgltf_validate read the indices of a primitive from their accessor's own view
+(cgltf.h:1714) and not the values of its sparse part, so a sparse index past
+the vertices passed, and so did all of an accessor with no view of its own;
+and one in the view that a sparse value replaces was refused. It now holds
+both to the vertices, and leaves out what is replaced. Accessors whose sparse
+parts share bytes are read once each for this, as long as they have no more
+sparse indices between them than the document has bytes; past that the
+document is refused as invalid glTF.
+Upstream's master 85cd62382d, read from source 2026-12-23: still there.
+---
+ cgltf.h | 197 +++++++++++++++++++++++++++++++++++++++++++++-----------
+ 1 file changed, 160 insertions(+), 37 deletions(-)
+
+diff --git a/cgltf.h b/cgltf.h
+index c3fdee8..1b669d0 100644
+--- a/cgltf.h
++++ b/cgltf.h
+@@ -1646,7 +1646,7 @@ static uint16_t cgltf_load_u16(const void* in) { uint16_t v; memcpy(&v, in, size
+ static uint32_t cgltf_load_u32(const void* in) { uint32_t v; memcpy(&v, in, sizeof(v)); return v; }
+ static float cgltf_load_f32(const void* in) { float v; memcpy(&v, in, sizeof(v)); return v; }
+ 
+-/* count indices of size bytes each, one after another from data on; bounds[slot] is to be the largest of them. */
++/* count indices of size bytes each, one after another from data on; bounds[slot] is to be the largest of them and of every other run with that slot. */
+ typedef struct cgltf_index_run
+ {
+ 	const uint8_t* data;
+@@ -1737,19 +1737,24 @@ static cgltf_result cgltf_bound_overlapping_runs(const cgltf_memory_options* mem
+ 				low = middle + 1;
+ 			}
+ 		}
+-		bounds[run->slot] = cgltf_load_index(kept[low], size);
++		const cgltf_size bound = cgltf_load_index(kept[low], size);
++		bounds[run->slot] = bounds[run->slot] > bound ? bounds[run->slot] : bound;
+ 	}
+ 
+ 	memory_free(memory->user_data, (void*)kept);
+ 	return cgltf_result_success;
+ }
+ 
+-/* The largest index of each run, none of them empty. Runs that overlap are read together, so an index is read once and not once for each of them. out_reads is how many were read. */
++/* The largest index of the runs of each slot, no run empty. Runs that overlap are read together, so an index is read once and not once for each of them. out_reads is how many were read. */
+ static cgltf_result cgltf_bound_index_runs(const cgltf_memory_options* memory, cgltf_index_run* runs, cgltf_size count, cgltf_size* bounds, cgltf_size* out_reads)
+ {
+ 	cgltf_sort(runs, count, sizeof(cgltf_index_run), cgltf_index_run_before);
+ 
+ 	*out_reads = 0;
++	for (cgltf_size r = 0; r < count; ++r)
++	{
++		bounds[runs[r].slot] = 0;
++	}
+ 	for (cgltf_size first = 0, next; first < count; first = next)
+ 	{
+ 		const cgltf_index_run* run = &runs[first];
+@@ -1780,7 +1785,7 @@ static cgltf_result cgltf_bound_index_runs(const cgltf_memory_options* memory, c
+ 		}
+ 		for (cgltf_size r = first; r < next; ++r)
+ 		{
+-			bounds[runs[r].slot] = bound;
++			bounds[runs[r].slot] = bounds[runs[r].slot] > bound ? bounds[runs[r].slot] : bound;
+ 		}
+ 	}
+ 	return cgltf_result_success;
+@@ -1869,13 +1874,22 @@ static cgltf_size cgltf_own_accessor_index(const cgltf_data* data, const cgltf_a
+ 	return index < data->accessors_count ? index : data->accessors_count;
+ }
+ 
+-/* Adds the run that bounds[slot] is for, unless it has one, it is empty or its view is not loaded. */
+-static void cgltf_add_index_run(cgltf_index_run* runs, cgltf_size* count, cgltf_size* bounds, const cgltf_buffer_view* view, cgltf_size offset, cgltf_size indices, cgltf_component_type component_type, cgltf_size slot)
++/* What cgltf_index_bounds finds for each accessor, each 0 where there is none or none is loaded. */
++enum
++{
++	cgltf_bound_base, /* the largest index of its own view a primitive takes; when that one is past its vertices, the largest that no sparse value is put over */
++	cgltf_bound_values, /* the largest sparse value a primitive takes */
++	cgltf_bound_sparse, /* the largest index its sparse part has */
++	cgltf_bound_vertices, /* the vertices of the primitive that has the fewest of those it is the indices of */
++	cgltf_bound_kinds
++};
++
++/* Adds a run, unless it is empty or its view is not loaded. */
++static void cgltf_add_index_run(cgltf_index_run* runs, cgltf_size* count, const cgltf_buffer_view* view, cgltf_size offset, cgltf_size indices, cgltf_component_type component_type, cgltf_size slot)
+ {
+ 	const uint8_t* data = view ? cgltf_buffer_view_data(view) : NULL;
+-	if (data && indices > 0 && bounds[slot] == 0)
++	if (data && indices > 0)
+ 	{
+-		bounds[slot] = 1;
+ 		cgltf_index_run* run = &runs[(*count)++];
+ 		run->data = data + offset;
+ 		run->count = indices;
+@@ -1884,7 +1898,117 @@ static void cgltf_add_index_run(cgltf_index_run* runs, cgltf_size* count, cgltf_
+ 	}
+ }
+ 
+-/* Of accessor i, bounds[2 * i] is the largest index a primitive takes from it and bounds[2 * i + 1] the largest its sparse part has, each 0 where there is none or none is loaded. The accessors are inside their views. */
++/* Sets the vertices each accessor is to index, of a primitive that has any and an accessor cgltf_validate takes for its indices. */
++static void cgltf_find_indexed_vertices(const cgltf_data* data, cgltf_size* bounds)
++{
++	for (cgltf_size i = 0; i < data->meshes_count; ++i)
++	{
++		for (cgltf_size j = 0; j < data->meshes[i].primitives_count; ++j)
++		{
++			const cgltf_primitive* primitive = &data->meshes[i].primitives[j];
++			const cgltf_accessor* indices = primitive->indices;
++			const cgltf_size at = cgltf_own_accessor_index(data, indices);
++			if (!indices || at == data->accessors_count || indices->type != cgltf_type_scalar || !cgltf_is_index(indices->component_type) || indices->stride != cgltf_component_size(indices->component_type) || primitive->attributes_count == 0 || !primitive->attributes[0].data)
++			{
++				continue;
++			}
++			const cgltf_size vertices = primitive->attributes[0].data->count;
++			cgltf_size* fewest = &bounds[cgltf_bound_kinds * at + cgltf_bound_vertices];
++			*fewest = *fewest == 0 || vertices < *fewest ? vertices : *fewest;
++		}
++	}
++}
++
++/* Whether an index of the accessor's own view is past the vertices, and its sparse part may have a value over it. */
++static cgltf_bool cgltf_may_overwrite(const cgltf_accessor* accessor, const cgltf_size* bound)
++{
++	return bound[cgltf_bound_vertices] > 0 && bound[cgltf_bound_base] >= bound[cgltf_bound_vertices] && accessor->is_sparse && accessor->sparse.count > 0 && cgltf_is_index(accessor->sparse.indices_component_type);
++}
++
++/* The bytes loaded for the document, or half of what a size holds: as many and one more for each accessor do not wrap. */
++static cgltf_size cgltf_loaded_size(const cgltf_data* data)
++{
++	const cgltf_size most = SIZE_MAX / 2;
++	cgltf_size size = 0;
++	for (cgltf_size i = 0; i < data->buffers_count; ++i)
++	{
++		const cgltf_size more = data->buffers[i].data ? data->buffers[i].size : 0;
++		size = more > most - size ? most : size + more;
++	}
++	for (cgltf_size i = 0; i < data->buffer_views_count; ++i)
++	{
++		const cgltf_size more = data->buffer_views[i].data ? data->buffer_views[i].size : 0;
++		size = more > most - size ? most : size + more;
++	}
++	return size;
++}
++
++/* Bounds again the indices of each accessor that cgltf_may_overwrite, by those between its sparse indices. A sparse index that is not above those before it, which no document may have, is as if it were not there. The accessors' sparse parts may share their bytes, and what they leave is then different for each: together they may have as many indices as the document has bytes. */
++static cgltf_result cgltf_bound_overwritten(const cgltf_data* data, cgltf_size* bounds, cgltf_size* out_reads)
++{
++	void* (*memory_alloc)(void*, cgltf_size) = data->memory.alloc_func ? data->memory.alloc_func : &cgltf_default_alloc;
++	void (*memory_free)(void*, void*) = data->memory.free_func ? data->memory.free_func : &cgltf_default_free;
++
++	cgltf_size left = cgltf_loaded_size(data);
++	cgltf_size room = 0;
++	for (cgltf_size i = 0; i < data->accessors_count; ++i)
++	{
++		const cgltf_accessor* accessor = &data->accessors[i];
++		if (cgltf_may_overwrite(accessor, &bounds[cgltf_bound_kinds * i]))
++		{
++			if (accessor->sparse.count > left)
++			{
++				return cgltf_result_invalid_gltf;
++			}
++			left -= accessor->sparse.count;
++			room += accessor->sparse.count + 1;
++		}
++	}
++	if (room == 0)
++	{
++		return cgltf_result_success;
++	}
++	cgltf_index_run* runs = room > SIZE_MAX / sizeof(cgltf_index_run) ? NULL : (cgltf_index_run*)memory_alloc(data->memory.user_data, room * sizeof(cgltf_index_run));
++	if (!runs)
++	{
++		return cgltf_result_out_of_memory;
++	}
++
++	cgltf_size count = 0;
++	cgltf_size sparse_reads = 0;
++	for (cgltf_size i = 0; i < data->accessors_count; ++i)
++	{
++		const cgltf_accessor* accessor = &data->accessors[i];
++		cgltf_size* bound = &bounds[cgltf_bound_kinds * i];
++		if (!cgltf_may_overwrite(accessor, bound))
++		{
++			continue;
++		}
++		const cgltf_accessor_sparse* sparse = &accessor->sparse;
++		const cgltf_size index_size = cgltf_component_size(sparse->indices_component_type);
++		const uint8_t* index_data = cgltf_buffer_view_data(sparse->indices_buffer_view) + sparse->indices_byte_offset;
++		cgltf_size next = 0;
++		for (cgltf_size j = 0; j <= sparse->count; ++j)
++		{
++			const cgltf_size index = j < sparse->count ? cgltf_load_index(index_data + j * index_size, index_size) : accessor->count;
++			if (index < next || index > accessor->count)
++			{
++				continue;
++			}
++			cgltf_add_index_run(runs, &count, accessor->buffer_view, accessor->offset + next * accessor->stride, index - next, accessor->component_type, cgltf_bound_kinds * i + cgltf_bound_base);
++			next = index + 1;
++		}
++		sparse_reads += sparse->count;
++		bound[cgltf_bound_base] = 0;
++	}
++
++	cgltf_result result = cgltf_bound_index_runs(&data->memory, runs, count, bounds, out_reads);
++	*out_reads += sparse_reads;
++	memory_free(data->memory.user_data, runs);
++	return result;
++}
++
++/* Fills cgltf_bound_kinds numbers for each accessor. out_reads is how many indices were read. The accessors are inside their views. invalid_gltf is for more sparse parts on the same bytes than cgltf_bound_overwritten reads. */
+ static cgltf_result cgltf_index_bounds(const cgltf_data* data, cgltf_size* bounds, cgltf_size* out_reads)
+ {
+ 	void* (*memory_alloc)(void*, cgltf_size) = data->memory.alloc_func ? data->memory.alloc_func : &cgltf_default_alloc;
+@@ -1895,48 +2019,56 @@ static cgltf_result cgltf_index_bounds(const cgltf_data* data, cgltf_size* bound
+ 	{
+ 		return cgltf_result_success;
+ 	}
+-	cgltf_index_run* runs = (cgltf_index_run*)memory_alloc(data->memory.user_data, data->accessors_count * 2 * sizeof(cgltf_index_run));
++	cgltf_index_run* runs = (cgltf_index_run*)memory_alloc(data->memory.user_data, data->accessors_count * 3 * sizeof(cgltf_index_run));
+ 	if (!runs)
+ 	{
+ 		return cgltf_result_out_of_memory;
+ 	}
+ 
+ 	cgltf_size count = 0;
+-	memset(bounds, 0, data->accessors_count * 2 * sizeof(cgltf_size));
++	memset(bounds, 0, data->accessors_count * cgltf_bound_kinds * sizeof(cgltf_size));
++	cgltf_find_indexed_vertices(data, bounds);
+ 	for (cgltf_size i = 0; i < data->accessors_count; ++i)
+ 	{
+ 		const cgltf_accessor* accessor = &data->accessors[i];
+-		if (accessor->is_sparse && cgltf_is_index(accessor->sparse.indices_component_type))
++		const cgltf_accessor_sparse* sparse = accessor->is_sparse ? &accessor->sparse : NULL;
++		const cgltf_size slots = cgltf_bound_kinds * i;
++		if (sparse && cgltf_is_index(sparse->indices_component_type))
+ 		{
+-			cgltf_add_index_run(runs, &count, bounds, accessor->sparse.indices_buffer_view, accessor->sparse.indices_byte_offset, accessor->sparse.count, accessor->sparse.indices_component_type, 2 * i + 1);
++			cgltf_add_index_run(runs, &count, sparse->indices_buffer_view, sparse->indices_byte_offset, sparse->count, sparse->indices_component_type, slots + cgltf_bound_sparse);
+ 		}
+-	}
+-	for (cgltf_size i = 0; i < data->meshes_count; ++i)
+-	{
+-		for (cgltf_size j = 0; j < data->meshes[i].primitives_count; ++j)
++		if (bounds[slots + cgltf_bound_vertices] > 0)
+ 		{
+-			const cgltf_accessor* indices = data->meshes[i].primitives[j].indices;
+-			const cgltf_size at = cgltf_own_accessor_index(data, indices);
+-			if (!indices || at == data->accessors_count || !cgltf_is_index(indices->component_type) || indices->stride != cgltf_component_size(indices->component_type))
++			/* what a sparse part has values over is not known until it is loaded */
++			if (!sparse || sparse->count == 0 || cgltf_buffer_view_data(sparse->indices_buffer_view))
+ 			{
+-				continue;
++				cgltf_add_index_run(runs, &count, accessor->buffer_view, accessor->offset, accessor->count, accessor->component_type, slots + cgltf_bound_base);
++			}
++			if (sparse)
++			{
++				cgltf_add_index_run(runs, &count, sparse->values_buffer_view, sparse->values_byte_offset, sparse->count, accessor->component_type, slots + cgltf_bound_values);
+ 			}
+-			cgltf_add_index_run(runs, &count, bounds, indices->buffer_view, indices->offset, indices->count, indices->component_type, 2 * at);
+ 		}
+ 	}
+ 
+ 	cgltf_result result = cgltf_bound_index_runs(&data->memory, runs, count, bounds, out_reads);
+ 	memory_free(data->memory.user_data, runs);
++	if (result == cgltf_result_success)
++	{
++		cgltf_size more = 0;
++		result = cgltf_bound_overwritten(data, bounds, &more);
++		*out_reads += more;
++	}
+ 	return result;
+ }
+ 
+-/* Refuses a sparse index past its accessor and an index past a primitive's vertices. */
++/* Refuses a sparse index past its accessor, and an index past a primitive's vertices: one of the accessor's own view, unless a sparse value is put over it, or a sparse value. */
+ static cgltf_result cgltf_validate_indices(const cgltf_data* data)
+ {
+ 	void* (*memory_alloc)(void*, cgltf_size) = data->memory.alloc_func ? data->memory.alloc_func : &cgltf_default_alloc;
+ 	void (*memory_free)(void*, void*) = data->memory.free_func ? data->memory.free_func : &cgltf_default_free;
+ 
+-	cgltf_size* bounds = (cgltf_size*)memory_alloc(data->memory.user_data, data->accessors_count * 2 * sizeof(cgltf_size));
++	cgltf_size* bounds = (cgltf_size*)memory_alloc(data->memory.user_data, data->accessors_count * cgltf_bound_kinds * sizeof(cgltf_size));
+ 	if (!bounds)
+ 	{
+ 		return cgltf_result_out_of_memory;
+@@ -1947,23 +2079,14 @@ static cgltf_result cgltf_validate_indices(const cgltf_data* data)
+ 	for (cgltf_size i = 0; i < data->accessors_count && result == cgltf_result_success; ++i)
+ 	{
+ 		const cgltf_accessor* accessor = &data->accessors[i];
+-		if (accessor->is_sparse && cgltf_buffer_view_data(accessor->sparse.indices_buffer_view) && bounds[2 * i + 1] >= accessor->count)
++		const cgltf_size* bound = &bounds[cgltf_bound_kinds * i];
++		const cgltf_size vertices = bound[cgltf_bound_vertices];
++		if ((accessor->is_sparse && cgltf_buffer_view_data(accessor->sparse.indices_buffer_view) && bound[cgltf_bound_sparse] >= accessor->count) ||
++			(vertices > 0 && (bound[cgltf_bound_base] >= vertices || bound[cgltf_bound_values] >= vertices)))
+ 		{
+ 			result = cgltf_result_data_too_short;
+ 		}
+ 	}
+-	for (cgltf_size i = 0; i < data->meshes_count && result == cgltf_result_success; ++i)
+-	{
+-		for (cgltf_size j = 0; j < data->meshes[i].primitives_count; ++j)
+-		{
+-			const cgltf_primitive* primitive = &data->meshes[i].primitives[j];
+-			const cgltf_accessor* indices = primitive->indices;
+-			if (indices && indices->buffer_view && cgltf_buffer_view_data(indices->buffer_view) && bounds[2 * cgltf_own_accessor_index(data, indices)] >= primitive->attributes[0].data->count)
+-			{
+-				result = cgltf_result_data_too_short;
+-			}
+-		}
+-	}
+ 
+ 	memory_free(data->memory.user_data, bounds);
+ 	return result;

@@ -505,3 +505,32 @@ test "cgltf puts a document's integer in an enum only where the enum is open" {
     }
     try std.testing.expectEqual(@as(usize, 4), casts);
 }
+
+test "a primitive's indices are held to its vertices as they are read, sparse values in place" {
+    // Three vertices, and four indices whose last the sparse part replaces.
+    const tail = "\"count\":4,\"componentType\":5121,\"type\":\"SCALAR\",\"sparse\":{\"count\":1,\"indices\":{\"bufferView\":1,\"componentType\":5121},\"values\":{\"bufferView\":2}}}]," ++
+        "\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"indices\":1}]}],\"buffers\":[{\"byteLength\":6}]," ++
+        "\"bufferViews\":[{\"buffer\":0,\"byteLength\":4},{\"buffer\":0,\"byteOffset\":4,\"byteLength\":1},{\"buffer\":0,\"byteOffset\":5,\"byteLength\":1}]";
+    const vertices = "\"accessors\":[{\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"},{";
+    const Case = struct { payload: [6]u8, with_base: zcgltf.Result, without: zcgltf.Result };
+    for ([_]Case{
+        .{ .payload = .{ 0, 1, 2, 0, 3, 1 }, .with_base = .success, .without = .success },
+        // The value is past the vertices.
+        .{ .payload = .{ 0, 1, 2, 0, 3, 200 }, .with_base = .data_too_short, .without = .data_too_short },
+        .{ .payload = .{ 0, 1, 2, 0, 3, 3 }, .with_base = .data_too_short, .without = .data_too_short },
+        // The index past them is replaced, and is not.
+        .{ .payload = .{ 0, 1, 2, 200, 3, 1 }, .with_base = .success, .without = .success },
+        .{ .payload = .{ 0, 1, 200, 0, 3, 1 }, .with_base = .data_too_short, .without = .success },
+        .{ .payload = .{ 200, 1, 2, 200, 3, 1 }, .with_base = .data_too_short, .without = .success },
+    }, 0..) |case, i| {
+        errdefer std.log.err("case {d}", .{i});
+        inline for (.{ "\"bufferView\":0,", "" }, .{ case.with_base, case.without }) |base, expected| {
+            const document = try parsed(vertices ++ base ++ tail);
+            defer document.deinit();
+            // Nothing is known of indices that are not loaded.
+            try std.testing.expectEqual(zcgltf.Result.success, c.document.cgltf_validate(document.data));
+            lend(document.data, &case.payload);
+            try std.testing.expectEqual(expected, c.document.cgltf_validate(document.data));
+        }
+    }
+}

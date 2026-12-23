@@ -52,6 +52,10 @@ or write memory that was not its own. Each of these is in the 0.2.0 tag:
   it (`cgltf.h:1714`), and a view's for every sparse accessor on it
   (`cgltf.h:1627`), as many reads as the product of the two. Each index is
   read once for each width and alignment something reads it at.
+- `validate` took a primitive's indices from their accessor's own view
+  (`cgltf.h:1714`) and not from its sparse part, so an index past the
+  vertices passed there, and every one of an accessor with no view of its
+  own. Indices are held to the vertices with the sparse values in place.
 - `parse` copied a variant mapping's extras once for each of its variants
   (`cgltf.h:3186`), so 100 KB of JSON allocated 1.25 GB. The entries of one
   mapping share one copy.
@@ -112,6 +116,12 @@ or write memory that was not its own. Each of these is in the 0.2.0 tag:
   and a material's texture with no index (`cgltf.h:2699`). A texture with the
   index -1, or without one, was a material without the texture, and
   `"skin":null` was skin 0. An index past an `int` could be another object's.
+- `validate` refuses, as `DataTooShort` by the rule `index_past_vertices`, a
+  sparse value past the vertices of a primitive it is an index of. An index
+  that a sparse value replaces may be past them, and was refused.
+- `validate` refuses, as `InvalidGltf` by the rule `sparse_indices_shared`, a
+  document whose index accessors replace indices past the vertices by more
+  sparse indices, over all of them, than the document has bytes.
 - `validate` refuses a sparse accessor whose indices or values are
   misaligned, which glTF 2.0.1 §5.3.1 and §5.4 forbid.
 - `parse`, `parseFile`, `loadBuffers`, `loadBufferBase64`, `validate`,
@@ -152,7 +162,8 @@ or write memory that was not its own. Each of these is in the 0.2.0 tag:
 - `WriteError`, what `writeFile` refuses with.
 - `Document` and `Decoded`.
 - `validate` names what it refuses: a view past its buffer, an accessor or a
-  sparse part past its view, a sparse index past the count, a component type
+  sparse part past its view, a sparse index past the count, an index past a
+  primitive's vertices, a component type
   or a type glTF does not define, a node that is its own ancestor. The errors
   are the ones cgltf gave for them.
 - `NodeError`.

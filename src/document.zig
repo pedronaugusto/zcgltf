@@ -155,9 +155,14 @@ pub fn validate(data: *t.Data, failure: *Failure) Error!void {
     if (values.undefinedValue(data)) |object| return failure_.refuse(failure, .validate, .value_unknown, object, error.InvalidGltf);
     try checkAlignment(data, failure);
     const result = c.document.cgltf_validate(data);
-    if (result == .data_too_short) {
-        const past = index_bounds.firstPast(data) catch return failure_.refuse(failure, .validate, .out_of_memory, .none, error.OutOfMemory);
-        if (past) |i| return refuseClaim(failure, error.sparse_index_past_count, .accessor(i));
+    if (result == .data_too_short or result == .invalid_gltf) {
+        // cgltf's `invalid_gltf` has other causes, none of them an index
+        if (index_bounds.refused(data)) |past| {
+            if (result == .data_too_short) if (past) |refusal| return failure_.refuse(failure, .validate, refusal.rule, .accessor(refusal.accessor), error.DataTooShort);
+        } else |e| switch (e) {
+            error.OutOfMemory => return failure_.refuse(failure, .validate, .out_of_memory, .none, error.OutOfMemory),
+            error.Shared => return failure_.refuse(failure, .validate, .sparse_indices_shared, .none, error.InvalidGltf),
+        }
     }
     try check(failure, .validate, result);
 }
@@ -183,7 +188,7 @@ fn checkClaims(data: *const t.Data, failure: *Failure) Error!void {
 fn refuseClaim(failure: *Failure, refusal: claims.Refusal, object: failure_.Object) Error {
     const e: Error = switch (refusal) {
         error.component_type_invalid, error.type_invalid, error.accessor_count_past_range, error.sparse_indices_type_invalid, error.compressed_size_mismatch, error.nodes_loop => error.InvalidGltf,
-        error.accessor_past_view, error.view_past_buffer, error.compressed_region_past_buffer, error.sparse_indices_past_view, error.sparse_values_past_view, error.sparse_index_past_count => error.DataTooShort,
+        error.accessor_past_view, error.view_past_buffer, error.compressed_region_past_buffer, error.sparse_indices_past_view, error.sparse_values_past_view => error.DataTooShort,
     };
     return failure_.refuse(failure, .validate, claims.rule(refusal), object, e);
 }
@@ -375,6 +380,7 @@ test "what lies past what holds it is refused, naming the object" {
         .{ .body = buffer ++ views ++ float ++ "4,\"sparse\":{\"count\":5,\"indices\":{\"bufferView\":1,\"componentType\":5121},\"values\":{\"bufferView\":0}}}]", .rule = .sparse_indices_past_view, .object = .accessor(0) },
         .{ .body = buffer ++ views ++ float ++ "4,\"sparse\":{\"count\":3,\"indices\":{\"bufferView\":0,\"componentType\":5121},\"values\":{\"bufferView\":0}}}]", .rule = .sparse_values_past_view, .object = .accessor(0) },
         .{ .body = buffer ++ views ++ float ++ "4,\"sparse\":{\"count\":1,\"indices\":{\"bufferView\":1,\"componentType\":5121},\"values\":{\"bufferView\":0}}}]", .rule = .sparse_index_past_count, .object = .accessor(0) },
+        .{ .body = buffer ++ views ++ float ++ "4},{\"componentType\":5121,\"type\":\"SCALAR\",\"count\":4,\"bufferView\":1}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"indices\":1}]}]", .rule = .index_past_vertices, .object = .accessor(1) },
         .{ .body = buffer ++ views ++ float ++ "4,\"sparse\":{\"count\":1,\"indices\":{\"bufferView\":0,\"componentType\":5126},\"values\":{\"bufferView\":0}}}]", .rule = .sparse_indices_type_invalid, .object = .accessor(0), .e = error.InvalidGltf },
         .{ .body = "\"accessors\":[{\"componentType\":5124,\"type\":\"SCALAR\",\"count\":1}]", .rule = .component_type_invalid, .object = .accessor(0), .e = error.InvalidGltf },
         .{ .body = "\"accessors\":[{\"componentType\":5126,\"type\":\"VEC5\",\"count\":1}]", .rule = .type_invalid, .object = .accessor(0), .e = error.InvalidGltf },

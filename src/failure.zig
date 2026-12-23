@@ -84,6 +84,14 @@ pub const Rule = enum {
     /// A sparse index names no element of its accessor; `object` is the
     /// accessor.
     sparse_index_past_count,
+    /// An index is past the vertices of a primitive it is of: one of the
+    /// accessor's own view, unless its sparse part has a value for it, or a
+    /// sparse value; `object` is the accessor.
+    index_past_vertices,
+    /// Accessors whose sparse parts replace indices past the vertices have
+    /// more sparse indices between them than the document has bytes, so they
+    /// share them, and `validate` does not read them once for each accessor.
+    sparse_indices_shared,
     /// A node is its own ancestor, or has one that is; `object` is the node.
     nodes_loop,
     /// A buffer's bytes are in the GLB's bin chunk alone, and the write asked

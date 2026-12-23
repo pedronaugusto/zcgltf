@@ -24,7 +24,6 @@ pub const Refusal = error{
     sparse_indices_type_invalid,
     sparse_indices_past_view,
     sparse_values_past_view,
-    sparse_index_past_count,
     nodes_loop,
 };
 

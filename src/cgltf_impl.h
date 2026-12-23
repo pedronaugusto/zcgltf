@@ -10,10 +10,10 @@
 
 /*
  * What cgltf_validate holds the indices of a document to, of which it says
- * only that one is past its elements, not whose it is: of accessor i,
- * bounds[2 * i] is the largest index a primitive takes from it, and
- * bounds[2 * i + 1] the largest its sparse part has. out_reads is how many
- * indices were read. The accessors are inside their views.
+ * only that one is past its elements, not whose it is: four numbers for each
+ * accessor, those of the enum with cgltf_bound_kinds. out_reads is how many
+ * indices were read. The accessors are inside their views. invalid_gltf is
+ * for sparse parts that share more bytes than are read for them.
  */
 cgltf_result zcgltf_index_bounds(const cgltf_data* data, cgltf_size* bounds, cgltf_size* out_reads);
 
