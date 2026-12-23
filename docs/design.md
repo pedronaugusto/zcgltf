@@ -206,10 +206,11 @@ which read upstream with a hostile document in mind:
   component type** (`cgltf.h:2652`); it does not truncate. An accessor that
   is not scalars of u8, u16 or u32 holds no indices, and upstream read zeros,
   or a signed or a float component's bits, from one; it is refused.
-- **Some refused allocations are reported as `InvalidGltf`**: upstream's
-  string parse returns a JSON error when its allocation fails. The fault
-  sweep therefore accepts any error of `Error` when a fault was injected,
-  and still fails on a crash, a leak or a document read back wrong.
+- **A refused allocation is `OutOfMemory` wherever it falls.** Upstream's
+  parser says invalid glTF for one of them, an attribute's name; patch `0032`
+  returns its cause. The fault sweep refuses each allocation of a load once
+  and takes `OutOfMemory` alone for it, and an error of `Error` for a failed
+  file call.
 - **The default file reader** opens with `fopen(path, "rb")`
   (`cgltf.h:1045`), which reads a narrow path in the ANSI code page on
   Windows, and sizes files with `long`-returning `ftell` outside MSVC
