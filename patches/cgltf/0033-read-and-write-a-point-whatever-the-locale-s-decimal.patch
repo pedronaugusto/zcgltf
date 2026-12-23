@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Pedro Augusto <16762743+pedronaugusto@users.noreply.github.com>
 Date: Wed, 23 Dec 2026 17:39:01 +0000
-Subject: [PATCH 33/34] read and write a point whatever the locale's decimal
- point is
+Subject: [PATCH] read and write a point whatever the locale's decimal point is
 
 The parser gave atof the JSON as it stood (cgltf.h:2739), and atof reads the
 locale's decimal point: under a locale with a comma 1.5 was read as 1, and so
@@ -17,7 +16,7 @@ Upstream's master 85cd62382d, read from source 2026-12-23: both still there.
  2 files changed, 26 insertions(+), 8 deletions(-)
 
 diff --git a/cgltf.h b/cgltf.h
-index 51b9436..257ca6b 100644
+index 3fb1d9b..68a6051 100644
 --- a/cgltf.h
 +++ b/cgltf.h
 @@ -1000,7 +1000,21 @@ static const uint32_t GlbMagicBinChunk = 0x004E4942;

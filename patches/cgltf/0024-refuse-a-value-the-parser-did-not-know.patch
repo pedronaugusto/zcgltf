@@ -13,8 +13,8 @@ returns 0 for any value it has no name for. The path "pointer" of
 KHR_animation_pointer is written back where a channel has that extension.
 Upstream's master 85cd62382d, read from source 2026-12-23: still there.
 ---
- cgltf.h       | 14 ++++++++++-
- cgltf_write.h | 78 +++++++++++++++++++++++++++++++++++++++++++++++------------
+ cgltf.h       | 14 ++++++++-
+ cgltf_write.h | 78 ++++++++++++++++++++++++++++++++++++++++-----------
  2 files changed, 75 insertions(+), 17 deletions(-)
 
 diff --git a/cgltf.h b/cgltf.h

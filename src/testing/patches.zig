@@ -419,3 +419,21 @@ test "a size that no usize holds is refused wherever a size is read, and the lar
     try std.testing.expectEqual(std.math.maxInt(usize), document.data.buffers.?[0].size);
     try std.testing.expectEqual(@as(usize, 0), document.data.buffers.?[1].size);
 }
+
+test "a parent that is no node of the document is refused, on either side of its nodes" {
+    // The document's two nodes in the middle, with a caller's own around them.
+    var nodes: [4]zcgltf.Node = @splat(std.mem.zeroes(zcgltf.Node));
+    const document = try parsed("\"nodes\":[{},{}]");
+    defer document.deinit();
+    const data = document.data;
+    const own = data.nodes;
+    defer data.nodes = own;
+    data.nodes = nodes[1..].ptr;
+    try std.testing.expectEqual(zcgltf.Result.success, c.document.cgltf_validate(data));
+    for ([_]usize{ 0, 3 }) |outside| {
+        nodes[1].parent = &nodes[outside];
+        try std.testing.expectEqual(zcgltf.Result.invalid_gltf, c.document.cgltf_validate(data));
+        var failure: zcgltf.Failure = .{};
+        try std.testing.expectError(error.InvalidGltf, zcgltf.validate(data, &failure));
+    }
+}

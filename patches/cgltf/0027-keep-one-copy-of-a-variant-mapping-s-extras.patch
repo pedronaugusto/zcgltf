@@ -13,10 +13,10 @@ Upstream's master 85cd62382d, read from source 2026-12-23: still there.
  1 file changed, 13 insertions(+), 2 deletions(-)
 
 diff --git a/cgltf.h b/cgltf.h
-index afa4683..bb7cde9 100644
+index 6038813..892f337 100644
 --- a/cgltf.h
 +++ b/cgltf.h
-@@ -2041,7 +2041,12 @@ void cgltf_free(cgltf_data* data)
+@@ -2047,7 +2047,12 @@ void cgltf_free(cgltf_data* data)
  
  			for (cgltf_size k = 0; k < data->meshes[i].primitives[j].mappings_count; ++k)
  			{
@@ -30,7 +30,7 @@ index afa4683..bb7cde9 100644
  			}
  
  			data->memory.free_func(data->memory.user_data, data->meshes[i].primitives[j].mappings);
-@@ -3310,6 +3315,7 @@ static int cgltf_parse_json_material_mapping_data(cgltf_options* options, jsmnto
+@@ -3316,6 +3321,7 @@ static int cgltf_parse_json_material_mapping_data(cgltf_options* options, jsmnto
  
  		if (out_mappings)
  		{
@@ -38,7 +38,7 @@ index afa4683..bb7cde9 100644
  			for (int k = 0; k < tokens[variants_tok].size; ++k)
  			{
  				int variant = cgltf_json_to_int(&tokens[variants_tok + 1 + k], json_chunk);
-@@ -3319,7 +3325,12 @@ static int cgltf_parse_json_material_mapping_data(cgltf_options* options, jsmnto
+@@ -3325,7 +3331,12 @@ static int cgltf_parse_json_material_mapping_data(cgltf_options* options, jsmnto
  				out_mappings[*offset].material = CGLTF_PTRINDEX(cgltf_material, material);
  				out_mappings[*offset].variant = variant;
  

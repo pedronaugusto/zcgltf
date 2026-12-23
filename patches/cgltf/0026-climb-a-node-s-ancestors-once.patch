@@ -10,14 +10,14 @@ stops at a node an earlier one passed, which takes a block of one size_t a
 node from the document's own allocator; refused, it is out_of_memory.
 Upstream's master 85cd62382d, read from source 2026-12-23: still there.
 ---
- cgltf.h | 53 ++++++++++++++++++++++++++++++++++++++++++++---------
- 1 file changed, 44 insertions(+), 9 deletions(-)
+ cgltf.h | 59 ++++++++++++++++++++++++++++++++++++++++++++++++---------
+ 1 file changed, 50 insertions(+), 9 deletions(-)
 
 diff --git a/cgltf.h b/cgltf.h
-index fd8ad75..afa4683 100644
+index fd8ad75..6038813 100644
 --- a/cgltf.h
 +++ b/cgltf.h
-@@ -1660,6 +1660,46 @@ static cgltf_bool cgltf_span_fits(cgltf_size size, cgltf_size offset, cgltf_size
+@@ -1660,6 +1660,52 @@ static cgltf_bool cgltf_span_fits(cgltf_size size, cgltf_size offset, cgltf_size
  #define CGLTF_ASSERT_IF(cond, result) if (cond) return result;
  #endif
  
@@ -49,7 +49,13 @@ index fd8ad75..afa4683 100644
 +			{
 +				break;
 +			}
-+			at = (cgltf_size)(data->nodes[at].parent - data->nodes);
++			/* a caller's own node may have a parent that is no element of the document's */
++			at = (cgltf_size)((uintptr_t)data->nodes[at].parent - (uintptr_t)data->nodes) / sizeof(cgltf_node);
++			if (at >= data->nodes_count)
++			{
++				result = cgltf_result_invalid_gltf;
++				break;
++			}
 +			if (climbs[at] == i + 1)
 +			{
 +				result = cgltf_result_invalid_gltf;
@@ -64,7 +70,7 @@ index fd8ad75..afa4683 100644
  cgltf_result cgltf_validate(cgltf_data* data)
  {
  	for (cgltf_size i = 0; i < data->buffer_views_count; ++i)
-@@ -1809,17 +1849,12 @@ cgltf_result cgltf_validate(cgltf_data* data)
+@@ -1809,17 +1855,12 @@ cgltf_result cgltf_validate(cgltf_data* data)
  		}
  	}
  
