@@ -600,6 +600,19 @@ test "a primitive's indices are held to its vertices as they are read, sparse va
     }
 }
 
+test "a sparse part has no more elements than its accessor" {
+    inline for (.{ 1, 2, 3 }, .{ .invalid_gltf, .success, .success }) |count, want| {
+        const document = try parsed(std.fmt.comptimePrint(
+            \\"accessors":[{{"componentType":5126,"count":{d},"type":"SCALAR","sparse":{{"count":2,
+            \\"indices":{{"bufferView":0,"componentType":5121}},"values":{{"bufferView":1}}}}}}],
+            \\"bufferViews":[{{"buffer":0,"byteLength":2}},{{"buffer":0,"byteOffset":4,"byteLength":8}}],
+            \\"buffers":[{{"byteLength":12}}]
+        , .{count}));
+        defer document.deinit();
+        try std.testing.expectEqual(@as(zcgltf.Result, want), c.document.cgltf_validate(document.data));
+    }
+}
+
 fn noughts(comptime count: usize) *const [count]u8 {
     const text: [count]u8 = @splat('0');
     return &text;

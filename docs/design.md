@@ -143,6 +143,7 @@ which read upstream with a hostile document in mind:
 | `0040` | the parser cut a number at 127 characters, and read as one what is no number |
 | `0041` | a buffer's `uri` with a `%00` in it named the file before it |
 | `0042` | `cgltf_validate` held a channel's output to its input by a product that wraps |
+| `0043` | `cgltf_validate` took a sparse part of more elements than its accessor has |
 
 ### Moving the pin
 

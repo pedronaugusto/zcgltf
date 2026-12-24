@@ -233,6 +233,12 @@ const Drawn = struct {
             drawn.views[2].offset % size == 0 and sparse.values_offset % size == 0;
     }
 
+    /// glTF 2.0.1 §3.6.2.3: no more sparse elements than elements.
+    fn counted(drawn: *const Drawn) bool {
+        const sparse = drawn.sparse orelse return true;
+        return sparse.count <= drawn.count;
+    }
+
     /// Whether each sparse index names an element of the accessor. Asked
     /// only of what is `inside`.
     fn indexed(drawn: *const Drawn) bool {
@@ -351,7 +357,7 @@ fn readsWhatTheModelHolds(_: void, case: *shakedown.Case) !void {
             } else true;
             // The indices can be read only once the buffer is loaded.
             const indexed = !inside or drawn.order != .load_then_validate or drawn.indexed();
-            const accepts = inside and views_inside and drawn.aligned() and indexed;
+            const accepts = inside and views_inside and drawn.aligned() and drawn.counted() and indexed;
             const accepted = if (zcgltf.validate(data, &failure)) |_| true else |_| false;
             try std.testing.expectEqual(accepts, accepted);
         },

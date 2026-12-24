@@ -200,7 +200,8 @@ pub fn validate(data: *t.Data, failure: *Failure) Error!void {
 }
 
 /// Refuses what is not where the document says: `DataTooShort` for a span
-/// past what holds it, as cgltf_validate reports it without naming it.
+/// past what holds it, as cgltf_validate reports it without naming it. And a
+/// sparse part of more elements than its accessor: glTF 2.0.1 §3.6.2.3.
 fn checkClaims(data: *const t.Data, failure: *Failure) Error!void {
     for (span.of(t.BufferView, data.buffer_views, data.buffer_views_count), 0..) |*view, i| {
         claims.bufferView(view) catch |e| return refuseClaim(failure, e, .bufferView(i));
@@ -209,6 +210,8 @@ fn checkClaims(data: *const t.Data, failure: *Failure) Error!void {
     }
     for (span.of(t.Accessor, data.accessors, data.accessors_count), 0..) |*accessor, i| {
         claims.accessor(accessor) catch |e| return refuseClaim(failure, e, .accessor(i));
+        if (accessor.is_sparse != 0 and accessor.sparse.count > accessor.count)
+            return failure_.refuse(failure, .validate, .sparse_count_past_accessor, .accessor(i), error.InvalidGltf);
     }
     const nodes = span.of(t.Node, data.nodes, data.nodes_count);
     if (nodes.len == 0) return;
@@ -412,6 +415,7 @@ test "what lies past what holds it is refused, naming the object" {
         .{ .body = buffer ++ views ++ float ++ "4,\"sparse\":{\"count\":5,\"indices\":{\"bufferView\":1,\"componentType\":5121},\"values\":{\"bufferView\":0}}}]", .rule = .sparse_indices_past_view, .object = .accessor(0) },
         .{ .body = buffer ++ views ++ float ++ "4,\"sparse\":{\"count\":3,\"indices\":{\"bufferView\":0,\"componentType\":5121},\"values\":{\"bufferView\":0}}}]", .rule = .sparse_values_past_view, .object = .accessor(0) },
         .{ .body = buffer ++ views ++ float ++ "4,\"sparse\":{\"count\":1,\"indices\":{\"bufferView\":1,\"componentType\":5121},\"values\":{\"bufferView\":0}}}]", .rule = .sparse_index_past_count, .object = .accessor(0) },
+        .{ .body = buffer ++ views ++ float ++ "4},{\"componentType\":5126,\"type\":\"SCALAR\",\"count\":1,\"sparse\":{\"count\":2,\"indices\":{\"bufferView\":0,\"componentType\":5121},\"values\":{\"bufferView\":0}}}]", .rule = .sparse_count_past_accessor, .object = .accessor(1), .e = error.InvalidGltf },
         .{ .body = buffer ++ views ++ float ++ "4},{\"componentType\":5121,\"type\":\"SCALAR\",\"count\":4,\"bufferView\":1}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"indices\":1}]}]", .rule = .index_past_vertices, .object = .accessor(1) },
         .{ .body = buffer ++ views ++ float ++ "4,\"sparse\":{\"count\":1,\"indices\":{\"bufferView\":0,\"componentType\":5126},\"values\":{\"bufferView\":0}}}]", .rule = .sparse_indices_type_invalid, .object = .accessor(0), .e = error.InvalidGltf },
         .{ .body = "\"accessors\":[{\"componentType\":5124,\"type\":\"SCALAR\",\"count\":1}]", .rule = .component_type_invalid, .object = .accessor(0), .e = error.InvalidGltf },

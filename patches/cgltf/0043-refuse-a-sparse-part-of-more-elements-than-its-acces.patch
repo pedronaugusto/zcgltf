@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Pedro Augusto <16762743+pedronaugusto@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 04:21:56 +0000
+Subject: [PATCH] refuse a sparse part of more elements than its accessor has
+
+cgltf_validate held a sparse part's indices and values to their views
+(cgltf.h:1615) and not their count to the accessor's, which glTF 2.0,
+section 3.6.2.3, has it be at most.
+Upstream's master 85cd62382d, read from source 2026-12-24: still there.
+This patch does not apply there.
+---
+ cgltf.h | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/cgltf.h b/cgltf.h
+index 2500a42..ed4ff04 100644
+--- a/cgltf.h
++++ b/cgltf.h
+@@ -2156,6 +2156,8 @@ cgltf_result cgltf_validate(cgltf_data* data)
+ 			CGLTF_ASSERT_IF(sparse->indices_component_type != cgltf_component_type_r_8u &&
+ 							sparse->indices_component_type != cgltf_component_type_r_16u &&
+ 							sparse->indices_component_type != cgltf_component_type_r_32u, cgltf_result_invalid_gltf);
++
++			CGLTF_ASSERT_IF(sparse->count > accessor->count, cgltf_result_invalid_gltf);
+ 		}
+ 	}
+ 

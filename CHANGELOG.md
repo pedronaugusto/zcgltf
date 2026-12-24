@@ -141,6 +141,9 @@ or write memory that was not its own. Each of these is in the 0.2.0 tag:
 - `validate` refuses, as `InvalidGltf` by the rule `sparse_indices_shared`, a
   document whose index accessors replace indices past the vertices by more
   sparse indices, over all of them, than the document has bytes.
+- `validate` refuses, as `InvalidGltf` by the rule
+  `sparse_count_past_accessor`, a sparse accessor with more sparse elements
+  than elements, which glTF 2.0.1 §3.6.2.3 forbids.
 - `validate` refuses a sparse accessor whose indices or values are
   misaligned, which glTF 2.0.1 §5.3.1 and §5.4 forbid.
 - `parse`, `parseFile`, `loadBuffers`, `loadBufferBase64`, `validate`,

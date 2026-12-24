@@ -84,6 +84,9 @@ pub const Rule = enum {
     /// A sparse accessor's values end past their view; `object` is the
     /// accessor.
     sparse_values_past_view,
+    /// §3.6.2.3: a sparse accessor has more sparse elements than elements;
+    /// `object` is the accessor.
+    sparse_count_past_accessor,
     /// A sparse index names no element of its accessor; `object` is the
     /// accessor.
     sparse_index_past_count,
