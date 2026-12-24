@@ -83,7 +83,7 @@ test "sparse values are read tightly packed, whatever the base view's stride" {
 
 /// Four positions `stride` bytes apart, the second of them (1, 2, 3), and
 /// three sparse ones that end where the buffer does.
-fn sparsePositions(comptime stride: comptime_int) type {
+fn SparsePositions(comptime stride: comptime_int) type {
     const base = 3 * stride + 12;
     return struct {
         const size = base + 4 + 36;
@@ -115,13 +115,13 @@ fn sparsePositions(comptime stride: comptime_int) type {
 }
 
 test "three sparse positions over an interleaved view are the document's, to the last bit" {
-    const Positions = sparsePositions(24);
+    const Positions = SparsePositions(24);
     var buffer: [Positions.size]u8 = undefined;
     try Positions.expectRead(&buffer);
 }
 
 test "sparse values that end at the buffer's last byte are read without the byte after it, at the widest stride" {
-    const Positions = sparsePositions(252);
+    const Positions = SparsePositions(252);
     const page = std.heap.pageSize();
     const pages = try std.heap.page_allocator.alignedAlloc(u8, .fromByteUnits(std.heap.page_size_min), 2 * page);
     defer std.heap.page_allocator.free(pages);

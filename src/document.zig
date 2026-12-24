@@ -106,13 +106,10 @@ fn holdsNul(buffer: *const t.Buffer) bool {
     while (rest.len != 0) {
         var character: u16 = rest[0];
         var len: usize = 1;
-        if (rest.len >= 6 and std.mem.startsWith(u8, rest, "\\u")) {
-            var unit: [2]u8 = undefined;
-            if (std.fmt.hexToBytes(&unit, rest[2..6])) |_| {
-                character = std.mem.readInt(u16, &unit, .big);
-                len = 6;
-            } else |_| {}
-        } else if (rest.len >= 2 and rest[0] == '\\') {
+        if (escapedUnit(rest)) |unit| {
+            character = unit;
+            len = 6;
+        } else if (rest.len >= 2 and rest[0] == '\\' and rest[1] != 'u') {
             // `\\` and `\/`; the others stand for no part of `%00`
             character = rest[1];
             len = 2;
@@ -123,6 +120,15 @@ fn holdsNul(buffer: *const t.Buffer) bool {
         rest = rest[len..];
     }
     return false;
+}
+
+/// The UTF-16 unit of the `\uXXXX` that `text` starts with, null where it
+/// starts with none.
+fn escapedUnit(text: []const u8) ?u16 {
+    if (text.len < 6 or !std.mem.startsWith(u8, text, "\\u")) return null;
+    var unit: [2]u8 = undefined;
+    _ = std.fmt.hexToBytes(&unit, text[2..6]) catch return null;
+    return std.mem.readInt(u16, &unit, .big);
 }
 
 /// Whether a buffer's base64 data URI can hold the `byteLength` it claims.
