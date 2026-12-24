@@ -67,6 +67,57 @@ test "sparse values are read tightly packed, whatever the base view's stride" {
     try std.testing.expectEqualSlices(f32, &.{ 8, 9 }, &out);
 }
 
+/// Four positions `stride` bytes apart, the second of them (1, 2, 3), and
+/// three sparse ones that end where the buffer does.
+fn sparsePositions(comptime stride: comptime_int) type {
+    const base = 3 * stride + 12;
+    return struct {
+        const size = base + 4 + 36;
+        const values = [9]f32{ 10, 11, 12, 20, 21, 22, 30, 31, 32 };
+        const body = std.fmt.comptimePrint(
+            \\"accessors":[{{"bufferView":0,"componentType":5126,"count":4,"type":"VEC3","sparse":{{"count":3,
+            \\"indices":{{"bufferView":1,"componentType":5121}},"values":{{"bufferView":2}}}}}}],
+            \\"bufferViews":[{{"buffer":0,"byteLength":{d},"byteStride":{d}}},{{"buffer":0,"byteOffset":{d},"byteLength":3}},{{"buffer":0,"byteOffset":{d},"byteLength":36}}],
+            \\"buffers":[{{"byteLength":{d}}}]
+        , .{ base, stride, base, base + 4, size });
+
+        /// Fills `buffer`, every byte that is no element's 0x7f, and expects
+        /// the four positions of it, of a document `validate` accepts.
+        fn expectRead(buffer: *[size]u8) !void {
+            @memset(buffer, 0x7f);
+            for (0..4) |i| buffer[i * stride ..][0..12].* = std.mem.toBytes([3]f32{ 1, 2, 3 });
+            buffer[base..][0..3].* = .{ 0, 2, 3 };
+            buffer[base + 4 ..][0..36].* = std.mem.toBytes(values);
+            const document = try parsed(body);
+            defer document.deinit();
+            lend(document.data, buffer);
+            var failure: zcgltf.Failure = .{};
+            try zcgltf.validate(document.data, &failure);
+            var out: [12]f32 = undefined;
+            try std.testing.expectEqual(@as(usize, 12), c.access.cgltf_accessor_unpack_floats(&document.data.accessors.?[0], &out, 12));
+            try std.testing.expectEqualSlices(f32, &.{ 10, 11, 12, 1, 2, 3, 20, 21, 22, 30, 31, 32 }, &out);
+        }
+    };
+}
+
+test "three sparse positions over an interleaved view are the document's, to the last bit" {
+    const Positions = sparsePositions(24);
+    var buffer: [Positions.size]u8 = undefined;
+    try Positions.expectRead(&buffer);
+}
+
+test "sparse values that end at the buffer's last byte are read without the byte after it, at the widest stride" {
+    const Positions = sparsePositions(252);
+    const page = std.heap.pageSize();
+    const pages = try std.heap.page_allocator.alignedAlloc(u8, .fromByteUnits(std.heap.page_size_min), 2 * page);
+    defer std.heap.page_allocator.free(pages);
+    // The buffer ends where a page no access may touch begins.
+    const shut = pages[page..];
+    try std.process.protectMemory(@alignCast(shut), .{}); // safe: one page past a page's start
+    defer std.process.protectMemory(@alignCast(shut), .{ .read = true, .write = true }) catch |e| std.debug.panic("the page stays shut: {t}", .{e}); // safe: as above
+    try Positions.expectRead(pages[page - Positions.size ..][0..Positions.size]);
+}
+
 test "a span whose end wraps does not pass for one inside its view" {
     const tail = "\"bufferViews\":[{\"buffer\":0,\"byteLength\":12}],\"buffers\":[{\"byteLength\":12}]";
     inline for (.{
