@@ -196,6 +196,13 @@ which read upstream with a hostile document in mind:
   would read past, whatever was validated. A sparse index is checked where it
   is read: past the accessor's count it refuses the read, past the caller's
   slice its value is left out, as the elements of the base are.
+- **Sparse indices are bounded again with memory for each.** Where an index
+  past the vertices may be replaced, patch `0038` takes the runs between the
+  sparse indices, 32 bytes for each: 128 MB for a file of 12. Accessors may
+  share the bytes of their sparse parts, so there is a limit on them all
+  together, `sparse_indices_shared`, and a valid file can be past it. Open:
+  glTF has the indices strictly increase. Once `validate` has checked that, a
+  walk along both needs no memory.
 - **Alignment is not validated.** glTF 2.0.1 (2021-10-11, read 2026-12-22)
   §3.6.2.4: "The offset of an accessor into a bufferView [...] and the offset
   of an accessor into a buffer [...] MUST be a multiple of the size of the

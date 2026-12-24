@@ -140,7 +140,10 @@ or write memory that was not its own. Each of these is in the 0.2.0 tag:
   that a sparse value replaces may be past them, and was refused.
 - `validate` refuses, as `InvalidGltf` by the rule `sparse_indices_shared`, a
   document whose index accessors replace indices past the vertices by more
-  sparse indices, over all of them, than the document has bytes.
+  sparse indices, over all of them, than the document has bytes. glTF does not
+  forbid that, so a valid file can be refused: one whose accessors share the
+  bytes of their sparse parts, as four over the same 64 indices in a buffer of
+  192 bytes.
 - `validate` refuses, as `InvalidGltf` by the rule
   `sparse_count_past_accessor`, a sparse accessor with more sparse elements
   than elements, which glTF 2.0.1 §3.6.2.3 forbids.

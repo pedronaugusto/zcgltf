@@ -435,6 +435,39 @@ test "what lies past what holds it is refused, naming the object" {
     }
 }
 
+test "a file whose accessors share their sparse parts is refused where they have more indices than it has bytes" {
+    // The indices 0 to 63, then a base of 255 at each, then the values 0.
+    var bytes: [192]u8 = @splat(0);
+    for (bytes[0..64], 0..) |*byte, i| byte.* = @intCast(i);
+    @memset(bytes[64..128], 255);
+    var base64: [std.base64.standard.Encoder.calcSize(bytes.len)]u8 = undefined;
+    // Three times 64 are the file's 192 bytes, and a fourth is past them.
+    for ([_]usize{ 3, 4 }) |sharing| {
+        var json: std.Io.Writer.Allocating = .init(std.testing.allocator);
+        defer json.deinit();
+        const w = &json.writer;
+        try w.print("{{\"asset\":{{\"version\":\"2.0\"}},\"buffers\":[{{\"byteLength\":192,\"uri\":\"data:application/octet-stream;base64,{s}\"}}]", .{std.base64.standard.Encoder.encode(&base64, &bytes)});
+        try w.writeAll(",\"bufferViews\":[{\"buffer\":0,\"byteLength\":192}],\"accessors\":[{\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"}");
+        for (0..sharing) |_| try w.writeAll(",{\"bufferView\":0,\"byteOffset\":64,\"componentType\":5121,\"count\":64,\"type\":\"SCALAR\",\"sparse\":{\"count\":64," ++
+            "\"indices\":{\"bufferView\":0,\"componentType\":5121},\"values\":{\"bufferView\":0,\"byteOffset\":128}}}");
+        try w.writeAll("],\"meshes\":[{\"primitives\":[");
+        for (0..sharing) |i| try w.print("{s}{{\"attributes\":{{\"POSITION\":0}},\"indices\":{d}}}", .{ if (i == 0) "" else ",", i + 1 });
+        try w.writeAll("]}]}");
+
+        var options = std.mem.zeroes(t.Options);
+        var failure: Failure = .{};
+        const parsed = try parse(&options, .init(json.written()), &failure);
+        defer parsed.deinit();
+        try loadBuffers(parsed.data, null, &failure);
+        if (sharing == 3) {
+            try validate(parsed.data, &failure);
+        } else {
+            try std.testing.expectError(error.InvalidGltf, validate(parsed.data, &failure));
+            try std.testing.expectEqualSlices(failure_.Frame, &.{.{ .call = .validate, .rule = .sparse_indices_shared }}, failure.frames());
+        }
+    }
+}
+
 test "an accessor misaligned for its component type is refused before cgltf reads it" {
     var options = std.mem.zeroes(t.Options);
     const tail = "\"bufferViews\":[{\"buffer\":0,\"byteLength\":8}],\"buffers\":[{\"byteLength\":8}]}";
