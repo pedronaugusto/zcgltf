@@ -26,7 +26,7 @@
     },
     .dependencies = .{
         .cgltf = .{
-            .url = "git+https://github.com/jkuhlmann/cgltf#360db1a95480fe102ae9c69b27c5d101167ff5ba",
+            .url = "git+https://github.com/jkuhlmann/cgltf?ref=v1.15#360db1a95480fe102ae9c69b27c5d101167ff5ba",
             .hash = "N-V-__8AAKFjBABZzn84N4iiLQyNQSMVsv5XBJSvZTPcQL2H",
         },
         .aegis = .{
