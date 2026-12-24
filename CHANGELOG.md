@@ -208,7 +208,7 @@ or write memory that was not its own. Each of these is in the 0.2.0 tag:
   out where the bytes are on every call. `unpackFloats` does it once an
   accessor and takes what it took.
 - Pins aegis 0.5.1, airlock 0.8.2 and retrofit 0.1.1.
-- Development on preflight 0.23.2 and shakedown 0.8.1. The hardened tier fuzzes the sanitized test binary alone, the new
+- Development on preflight 0.24.0 and shakedown 0.8.1. The hardened tier fuzzes the sanitized test binary alone, the new
   `test-ubsan` step: Zig keeps a fuzz test's corpus by its name, so fuzzing
   both test binaries had them contend for one.
 - `loadBufferBase64` has a fuzz target, and `ci/preflight.json` names

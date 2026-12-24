@@ -106,11 +106,13 @@ fn sceneAt(comptime index_offset: usize, comptime buffer: []const u8) []const u8
 }
 
 fn base64(comptime bytes: []const u8) []const u8 {
-    const encoder = std.base64.standard.Encoder;
-    var text: [encoder.calcSize(bytes.len)]u8 = undefined;
-    _ = encoder.encode(&text, bytes);
-    const encoded = text;
-    return &encoded;
+    comptime {
+        const encoder = std.base64.standard.Encoder;
+        var text: [encoder.calcSize(bytes.len)]u8 = undefined;
+        _ = encoder.encode(&text, bytes);
+        const encoded = text;
+        return &encoded;
+    }
 }
 
 /// A GLB container: the header, then the JSON chunk padded with spaces and
