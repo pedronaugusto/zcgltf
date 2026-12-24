@@ -23,6 +23,9 @@ or write memory that was not its own. Each of these is in the 0.2.0 tag:
   could claim offsets of terabytes and pass, and be read there. It read
   sparse indices before it checked the view they are in, so it could be made
   to read past the buffer itself.
+- `validate` held a channel's output to its input's count by a product that
+  wraps (`cgltf.h:1791`), so an output of four values passed for 2^62 + 1 keys
+  of four weights.
 - Every reader trusted that `validate` had run. On a document nobody
   validated, or one whose buffers were loaded after it, `readFloat`,
   `readUint`, `readIndex`, `unpackFloats` and `unpackIndices` read wherever

@@ -32,6 +32,20 @@ fn sparsePayload(first: u8, second: u8) [12]u8 {
     return [_]u8{ first, second, 0, 0 } ++ std.mem.toBytes([2]f32{ 1, 2 });
 }
 
+test "a channel's output has a value for each key, whatever their product wraps to" {
+    const keys = @as(comptime_int, 1) << (@bitSizeOf(usize) - 2);
+    inline for (.{ keys + 1, 2, 1 }, .{ .invalid_gltf, .invalid_gltf, .success }) |count, want| {
+        const document = try parsed(std.fmt.comptimePrint(
+            \\"accessors":[{{"componentType":5126,"count":1,"type":"VEC3"}},{{"componentType":5126,"count":{d},"type":"SCALAR"}},{{"componentType":5126,"count":4,"type":"SCALAR"}}],
+            \\"meshes":[{{"primitives":[{{"attributes":{{"POSITION":0}},"targets":[{{"POSITION":0}},{{"POSITION":0}},{{"POSITION":0}},{{"POSITION":0}}]}}]}}],
+            \\"nodes":[{{"mesh":0}}],
+            \\"animations":[{{"samplers":[{{"input":1,"output":2}}],"channels":[{{"sampler":0,"target":{{"node":0,"path":"weights"}}}}]}}]
+        , .{count}));
+        defer document.deinit();
+        try std.testing.expectEqual(@as(zcgltf.Result, want), c.document.cgltf_validate(document.data));
+    }
+}
+
 test "a sparse value past the caller's slice is left out, and one past the accessor refuses the read" {
     const document = try parsed(sparse_zeros);
     defer document.deinit();

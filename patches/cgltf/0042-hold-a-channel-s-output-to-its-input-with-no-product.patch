@@ -1,0 +1,31 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Pedro Augusto <16762743+pedronaugusto@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 00:52:26 +0000
+Subject: [PATCH] hold a channel's output to its input with no product that
+ wraps
+
+cgltf_validate compared the input's count times the targets, or three for a
+cubic spline, with the output's count (cgltf.h:1791), and the product can wrap:
+2^62 + 1 keys of four weights passed for an output of four values. A caller
+who reads as many values as the keys ask for reads past them.
+Upstream's master 85cd62382d, read from source 2026-12-24: still there.
+---
+ cgltf.h | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/cgltf.h b/cgltf.h
+index b4fbf28..2500a42 100644
+--- a/cgltf.h
++++ b/cgltf.h
+@@ -2283,7 +2283,10 @@ cgltf_result cgltf_validate(cgltf_data* data)
+ 
+ 			cgltf_size values = channel->sampler->interpolation == cgltf_interpolation_type_cubic_spline ? 3 : 1;
+ 
+-			CGLTF_ASSERT_IF(channel->sampler->input->count * components * values != channel->sampler->output->count, cgltf_result_invalid_gltf);
++			/* input->count * each == output->count, with no product that wraps */
++			const cgltf_size each = components * values;
++			const cgltf_size output_count = channel->sampler->output->count;
++			CGLTF_ASSERT_IF(each == 0 ? output_count != 0 : output_count % each != 0 || output_count / each != channel->sampler->input->count, cgltf_result_invalid_gltf);
+ 		}
+ 	}
+ 
