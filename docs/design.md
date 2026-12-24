@@ -179,7 +179,10 @@ which read upstream with a hostile document in mind:
   flag, an index and a word of a list. A value it allocates for, as a name, an
   array, the attributes or the extras, is refused as `InvalidGltf` the second
   time, and two objects under one key are read into one, the later member
-  last. A test gives each key of its documents twice.
+  last. A test gives each key of its documents twice. Open: the later of two
+  objects should start from the defaults, as it is the last value. Today a
+  second `KHR_materials_clearcoat` without a factor keeps the factor of the
+  first.
 - **Accessor and view reads trust the document.** Upstream's readers add the
   document's offsets and strides to a pointer and read (`cgltf.h:2371`,
   `2515`, `2534`), on the word of a `cgltf_validate` that nobody has to have
