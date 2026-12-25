@@ -7,63 +7,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 
 ## [Unreleased]
 
-### Security
-
-A document from outside could make 0.2.0, and every release before it, read
-or write memory that was not its own. Each of these is in the 0.2.0 tag:
-
-- `unpackFloats` wrote a sparse accessor's values past the slice it was
-  given, wherever the document's sparse indices said. `validate` refuses an
-  index past the accessor's count; a caller who gave a shorter slice than
-  `unpackFloatsCount` was overrun by a valid document.
-- `unpackFloats` read sparse values past their view when the base view has a
-  stride (`cgltf.h:2436`).
-- `validate` worked out where an accessor, a view and a sparse part end with
-  sums that wrap (`cgltf.h:1605`, `1615`, `1616`, `1648`), so a document
-  could claim offsets of terabytes and pass, and be read there. It read
-  sparse indices before it checked the view they are in, so it could be made
-  to read past the buffer itself.
-- `validate` held a channel's output to its input's count by a product that
-  wraps (`cgltf.h:1791`), so an output of four values passed for 2^62 + 1 keys
-  of four weights.
-- Every reader trusted that `validate` had run. On a document nobody
-  validated, or one whose buffers were loaded after it, `readFloat`,
-  `readUint`, `readIndex`, `unpackFloats` and `unpackIndices` read wherever
-  the document's offsets said.
-- A compressed view a host had decoded was read as far as its own
-  `byteLength`, past the block when the extension's count and stride said
-  less. A view where the two differ is refused by every reader, not by
-  `validate` alone.
-- `unpackIndices` returned a prefix it had not written, the caller's
-  uninitialized memory, for `u64`, and for `u8` from a view with a stride.
-- `parse` wrote through a null pointer when the allocation of a primitive's
-  material mappings was refused.
-- `parse` wrote past its block of tokens when their size wrapped: on a
-  32-bit target for a document of 214,748,364 bytes of `[`, anywhere for an
-  `Options.json_token_count` as large (`cgltf.h:6559`).
-- `parse` of JSON of 2 GiB or more could index in front of the text.
-- `decodeString` read and wrote past a string that ends in a backslash or in
-  a `\u` with fewer than four digits; `parse` keeps no such string.
-- A sampler's filter or wrap mode outside glTF's list was an invalid value
-  of an exhaustive enum: a `switch` on one is undefined in a release build.
-- `c.access.cgltf_copy_extras_json` wrote up to two bytes past a destination
-  as long as the extras or a byte shorter, and before one of no bytes.
-- `validate` climbed from every node to its root (`cgltf.h:1749`), as many
-  steps as the square of a chain's length, which a document chooses. It
-  passes each node once.
-- `validate` read an accessor's indices again for every primitive that uses
-  it (`cgltf.h:1714`), and a view's for every sparse accessor on it
-  (`cgltf.h:1627`), as many reads as the product of the two. Each index is
-  read once for each width and alignment something reads it at.
-- `validate` took a primitive's indices from their accessor's own view
-  (`cgltf.h:1714`) and not from its sparse part, so an index past the
-  vertices passed there, and every one of an accessor with no view of its
-  own. Indices are held to the vertices with the sparse values in place.
-- `parse` copied a variant mapping's extras once for each of its variants
-  (`cgltf.h:3186`), so 100 KB of JSON allocated 1.25 GB. The entries of one
-  mapping share one copy.
-- `nodeTransformWorld` never returned for a node that is its own ancestor,
-  which `validate` refuses and `parse` does not.
+## [0.3.0] - 2026-12-25
 
 ### Breaking
 
@@ -273,6 +217,63 @@ or write memory that was not its own. Each of these is in the 0.2.0 tag:
 - `FileReader` takes a read that returns nothing for what it is, and reads
   again; a file that ended early is `short`, not `unreadable`.
 
+### Security
+
+A document from outside could make 0.2.0, and every release before it, read
+or write memory that was not its own. Each of these is in the 0.2.0 tag:
+- `unpackFloats` wrote a sparse accessor's values past the slice it was
+  given, wherever the document's sparse indices said. `validate` refuses an
+  index past the accessor's count; a caller who gave a shorter slice than
+  `unpackFloatsCount` was overrun by a valid document.
+- `unpackFloats` read sparse values past their view when the base view has a
+  stride (`cgltf.h:2436`).
+- `validate` worked out where an accessor, a view and a sparse part end with
+  sums that wrap (`cgltf.h:1605`, `1615`, `1616`, `1648`), so a document
+  could claim offsets of terabytes and pass, and be read there. It read
+  sparse indices before it checked the view they are in, so it could be made
+  to read past the buffer itself.
+- `validate` held a channel's output to its input's count by a product that
+  wraps (`cgltf.h:1791`), so an output of four values passed for 2^62 + 1 keys
+  of four weights.
+- Every reader trusted that `validate` had run. On a document nobody
+  validated, or one whose buffers were loaded after it, `readFloat`,
+  `readUint`, `readIndex`, `unpackFloats` and `unpackIndices` read wherever
+  the document's offsets said.
+- A compressed view a host had decoded was read as far as its own
+  `byteLength`, past the block when the extension's count and stride said
+  less. A view where the two differ is refused by every reader, not by
+  `validate` alone.
+- `unpackIndices` returned a prefix it had not written, the caller's
+  uninitialized memory, for `u64`, and for `u8` from a view with a stride.
+- `parse` wrote through a null pointer when the allocation of a primitive's
+  material mappings was refused.
+- `parse` wrote past its block of tokens when their size wrapped: on a
+  32-bit target for a document of 214,748,364 bytes of `[`, anywhere for an
+  `Options.json_token_count` as large (`cgltf.h:6559`).
+- `parse` of JSON of 2 GiB or more could index in front of the text.
+- `decodeString` read and wrote past a string that ends in a backslash or in
+  a `\u` with fewer than four digits; `parse` keeps no such string.
+- A sampler's filter or wrap mode outside glTF's list was an invalid value
+  of an exhaustive enum: a `switch` on one is undefined in a release build.
+- `c.access.cgltf_copy_extras_json` wrote up to two bytes past a destination
+  as long as the extras or a byte shorter, and before one of no bytes.
+- `validate` climbed from every node to its root (`cgltf.h:1749`), as many
+  steps as the square of a chain's length, which a document chooses. It
+  passes each node once.
+- `validate` read an accessor's indices again for every primitive that uses
+  it (`cgltf.h:1714`), and a view's for every sparse accessor on it
+  (`cgltf.h:1627`), as many reads as the product of the two. Each index is
+  read once for each width and alignment something reads it at.
+- `validate` took a primitive's indices from their accessor's own view
+  (`cgltf.h:1714`) and not from its sparse part, so an index past the
+  vertices passed there, and every one of an accessor with no view of its
+  own. Indices are held to the vertices with the sparse values in place.
+- `parse` copied a variant mapping's extras once for each of its variants
+  (`cgltf.h:3186`), so 100 KB of JSON allocated 1.25 GB. The entries of one
+  mapping share one copy.
+- `nodeTransformWorld` never returned for a node that is its own ancestor,
+  which `validate` refuses and `parse` does not.
+
 ## [0.2.0] - 2026-10-25
 
 ### Breaking
@@ -422,7 +423,8 @@ or write memory that was not its own. Each of these is in the 0.2.0 tag:
   also opens paths outside the ANSI code page on Windows and sizes files over
   2 GiB.
 
-[Unreleased]: https://github.com/pedronaugusto/zcgltf/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/pedronaugusto/zcgltf/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/pedronaugusto/zcgltf/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/pedronaugusto/zcgltf/compare/v0.1.2...v0.2.0
 [0.1.2]: https://github.com/pedronaugusto/zcgltf/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/pedronaugusto/zcgltf/compare/v0.1.0...v0.1.1

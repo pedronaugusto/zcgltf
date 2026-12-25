@@ -1,6 +1,6 @@
 .{
     .name = .zcgltf,
-    .version = "0.2.0",
+    .version = "0.3.0",
     .minimum_zig_version = "0.17.1",
     .fingerprint = 0xcd5707f813ab0548,
     .paths = .{
