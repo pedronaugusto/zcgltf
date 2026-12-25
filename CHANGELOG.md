@@ -89,14 +89,14 @@ or write memory that was not its own. Each of these is in the 0.2.0 tag:
 - `FilterType` and `WrapMode`, which are `zcgltf.c.types.FilterType` and
   `zcgltf.c.types.WrapMode`, are open enums, so a `switch` on one needs an
   `else` or a `_` prong.
-- `readUint` is false for a float accessor, which it read as zeros.
-  `unpackIndices`, `unpackIndicesCount` and `readIndex` return nothing for an
-  accessor that is not scalars of u8, u16 or u32 in a view.
+- `readUint` is false for a float accessor, which it read as zeros. For an
+  accessor that is not scalars of u8, u16 or u32 in a view, `readIndex` and
+  `unpackIndicesCount` return 0 and `unpackIndices` an empty slice.
 - `writeFile` writes the type the document was parsed from when
   `options.type` is `.invalid`, where it wrote JSON and lost a GLB's bin
   chunk. It refuses JSON, as `InvalidOptions`, while a buffer is in the bin
-  chunk alone. `WriteError` has `Canceled`, which was `IoError`, and
-  `Refusal.Reason` has `canceled`.
+  chunk alone. `writeFile` can return `Canceled`, and `Refusal.Reason` has
+  `canceled`, where a canceled read was `unreadable`.
 - `writeFile` renames over its destination, so a symbolic link there is
   replaced and not followed. A destination that cannot be opened is
   `IoError`; only a directory that is not there is `FileNotFound`.
@@ -111,9 +111,9 @@ or write memory that was not its own. Each of these is in the 0.2.0 tag:
   or the path `pointer`.
 - `writeAlloc` and `writeFile` refuse, with `error.ExtensionDropped`, a
   document that had an extension where cgltf keeps none, and wrote the
-  document without it before. `writeAlloc` returns `SerializeError`.
-- `SerializeError` and `WriteError` name only what the two can return, and
-  no more every error `Error` has.
+  document without it before.
+- `writeAlloc` returns the new `SerializeError` and `writeFile` the new
+  `WriteError`, which name only what each can return. Both returned `Error`.
 - `writeAlloc` and `writeFile` read the document's JSON where `parse` was
   given it, through `Data.json`, to find an extension cgltf dropped; 0.2.0's
   did not. A caller who frees or changes that input first sets `data.json` to
@@ -208,9 +208,10 @@ or write memory that was not its own. Each of these is in the 0.2.0 tag:
   out where the bytes are on every call. `unpackFloats` does it once an
   accessor and takes what it took.
 - Pins aegis 0.5.1, airlock 0.8.2 and retrofit 0.1.1.
-- Development on preflight 0.24.0 and shakedown 0.8.1. The hardened tier fuzzes the sanitized test binary alone, the new
-  `test-ubsan` step: Zig keeps a fuzz test's corpus by its name, so fuzzing
-  both test binaries had them contend for one.
+- Development on preflight 0.24.0 and shakedown 0.8.1. The hardened tier
+  fuzzes the sanitized test binary alone, the new `test-ubsan` step: Zig keeps
+  a fuzz test's corpus by its name, so fuzzing both test binaries had them
+  contend for one.
 - `loadBufferBase64` has a fuzz target, and `ci/preflight.json` names
   `parse`, `parseFile`, `loadBuffers` and `loadBufferBase64` as parsers, so
   preflight's report counts all four: it found one, then three of four
