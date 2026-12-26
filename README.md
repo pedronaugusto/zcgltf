@@ -7,34 +7,40 @@ documents out again.
 
 ## Usage
 
-The block below is a region of [`examples/usage.zig`](examples/usage.zig),
-which the tests build and run; the gate fails if this copy has drifted from
-it.
+A triangle is read, checked and printed. This is
+[`examples/usage.zig`](examples/usage.zig), which the tests build and run; the
+gate fails if this copy has drifted from it.
 
 <!-- BEGIN GENERATED zig build docs -- usage -->
 ```zig
+const std = @import("std");
 const zcgltf = @import("zcgltf");
 
-var options = std.mem.zeroes(zcgltf.Options);
-options.memory = zcgltf.memoryOptions(&gpa);
-var failure: zcgltf.Failure = .{};
+pub fn main(init: std.process.Init) !void {
+    var options = std.mem.zeroes(zcgltf.Options);
+    options.memory = zcgltf.memoryOptions(&init.gpa);
+    var failure: zcgltf.Failure = .{};
 
-const path = "tests/data/triangle.gltf";
-const parsed = try zcgltf.parseFile(&options, path, &failure);
-defer parsed.deinit();
-const data = parsed.data;
-try zcgltf.loadBuffers(data, path, &failure);
-try zcgltf.validate(data, &failure);
+    const path = "tests/data/triangle.gltf";
+    const document = try zcgltf.parseFile(&options, path, &failure);
+    defer document.deinit();
+    try zcgltf.loadBuffers(document.data, path, &failure);
+    try zcgltf.validate(document.data, &failure);
 
-const prim = &data.meshes.?[0].primitives.?[0];
-const positions = zcgltf.findAccessor(prim, .position, 0) orelse
-    return error.MissingPositions;
-const indices = prim.indices orelse return error.MissingIndices;
+    const primitive = &document.data.meshes.?[0].primitives.?[0];
+    const positions = zcgltf.findAccessor(primitive, .position, 0) orelse return error.MissingPositions;
+    var corners: [9]f32 = undefined;
+    const floats = zcgltf.unpackFloats(positions, &corners);
+    const accessor = primitive.indices orelse return error.MissingIndices;
+    var index_values: [3]u32 = undefined;
+    const indices = zcgltf.unpackIndices(accessor, u32, &index_values);
 
-var corners: [9]f32 = undefined;
-const floats = zcgltf.unpackFloats(positions, &corners);
-var index_values: [3]u32 = undefined;
-const idx = zcgltf.unpackIndices(indices, u32, &index_values);
+    var buffer: [256]u8 = undefined;
+    var stdout = std.Io.File.stdout().writer(init.io, &buffer);
+    try stdout.interface.print("{d} vertices, indices {any}\n", .{ positions.count, indices });
+    for (0..positions.count) |i| try stdout.interface.print("{any}\n", .{floats[i * 3 ..][0..3]});
+    try stdout.interface.flush();
+}
 ```
 <!-- END GENERATED -->
 

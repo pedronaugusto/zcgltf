@@ -7,6 +7,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 
 ## [Unreleased]
 
+### Changed
+
+- Every public name has a doc comment.
+- The README's example is a whole program, and prints what it read.
+
 ## [0.3.0] - 2026-12-25
 
 ### Breaking

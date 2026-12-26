@@ -13,7 +13,7 @@
     "zig build docs -- usage": {
       "source": "examples/usage.zig",
       "region": "usage",
-      "imports": ["zcgltf"]
+      "want_import": false
     }
   },
   "fuzz": {

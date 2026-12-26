@@ -160,7 +160,6 @@ pub const writeAlloc = writer_area.writeAlloc;
 pub const droppedExtension = writer_area.droppedExtension;
 pub const SerializeError = writer_area.SerializeError;
 pub const WriteError = writer_area.WriteError;
-/// airlock's: what `writeFile` is asked to make durable, and what it reached.
 pub const Level = writer_area.Level;
 pub const Reached = writer_area.Reached;
 

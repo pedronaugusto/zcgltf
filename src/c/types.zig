@@ -10,13 +10,17 @@
 pub const Size = usize;
 /// `cgltf_ssize`: signed variant (`long long`), used by the implementation.
 pub const SSize = i64;
-/// `cgltf_float` / `cgltf_int` / `cgltf_uint` scalar typedefs.
+/// `cgltf_float`: every number of a document that is no count or index.
 pub const Float = f32;
+/// `cgltf_int`: a set number, as in TEXCOORD_1.
 pub const Int = i32;
+/// `cgltf_uint`: a component read as an unsigned integer, whatever its width.
 pub const Uint = u32;
 /// `cgltf_bool`: a C `int`; nonzero is true. The idiomatic layer converts.
 pub const Bool32 = i32;
 
+/// What a document is stored as. `.invalid` in `Options.type` has `parse` tell
+/// from the bytes, and `writeFile` write what the document was parsed from.
 pub const FileType = enum(c_uint) {
     pub const upstream_prefix = "cgltf_file_type_";
     invalid,
@@ -25,6 +29,9 @@ pub const FileType = enum(c_uint) {
     max_enum,
 };
 
+/// What every C call returns. The idiomatic layer turns each failure into the
+/// error of its name; `.legacy_gltf` is a glTF 1.0 document, which cgltf does
+/// not read.
 pub const Result = enum(c_uint) {
     pub const upstream_prefix = "cgltf_result_";
     success,
@@ -66,6 +73,8 @@ pub const Options = extern struct {
     file: FileOptions,
 };
 
+/// What a view's `target` says it feeds: an index buffer or vertex attributes.
+/// `.invalid` is a view that names no target.
 pub const BufferViewType = enum(c_uint) {
     pub const upstream_prefix = "cgltf_buffer_view_type_";
     invalid,
@@ -74,6 +83,9 @@ pub const BufferViewType = enum(c_uint) {
     max_enum,
 };
 
+/// The meaning of a vertex attribute, from its name up to the set number:
+/// `TEXCOORD_1` is `.texcoord`. `.custom` is a name that begins with an
+/// underscore, and `.invalid` one glTF does not define.
 pub const AttributeType = enum(c_uint) {
     pub const upstream_prefix = "cgltf_attribute_type_";
     invalid,
@@ -88,6 +100,8 @@ pub const AttributeType = enum(c_uint) {
     max_enum,
 };
 
+/// How an accessor stores one component: its width in bits, `u` for unsigned,
+/// `f` for float. `componentSize` gives the bytes.
 pub const ComponentType = enum(c_uint) {
     pub const upstream_prefix = "cgltf_component_type_";
     invalid,
@@ -100,6 +114,8 @@ pub const ComponentType = enum(c_uint) {
     max_enum,
 };
 
+/// How many components one element of an accessor has. `numComponents` gives
+/// the count, 4 for `.mat2` and 16 for `.mat4`.
 pub const Type = enum(c_uint) {
     pub const upstream_prefix = "cgltf_type_";
     invalid,
@@ -113,6 +129,8 @@ pub const Type = enum(c_uint) {
     max_enum,
 };
 
+/// How a primitive's vertices are joined, its `mode` in the document. One that
+/// names no mode is `.triangles`.
 pub const PrimitiveType = enum(c_uint) {
     pub const upstream_prefix = "cgltf_primitive_type_";
     invalid,
@@ -126,6 +144,8 @@ pub const PrimitiveType = enum(c_uint) {
     max_enum,
 };
 
+/// What a material's alpha does: nothing, a cut at `Material.alpha_cutoff`, or a
+/// blend over what is behind. One the document leaves out is `.opaque`.
 pub const AlphaMode = enum(c_uint) {
     pub const upstream_prefix = "cgltf_alpha_mode_";
     @"opaque",
@@ -147,6 +167,8 @@ pub const AnimationPathType = enum(c_uint) {
     max_enum,
 };
 
+/// How a channel's value moves between two keyframes. `.cubic_spline` has three
+/// output elements a keyframe: the tangent in, the value, the tangent out.
 pub const InterpolationType = enum(c_uint) {
     pub const upstream_prefix = "cgltf_interpolation_type_";
     linear,
@@ -155,6 +177,7 @@ pub const InterpolationType = enum(c_uint) {
     max_enum,
 };
 
+/// Which projection a camera has, and so which member of `CameraData` is set.
 pub const CameraType = enum(c_uint) {
     pub const upstream_prefix = "cgltf_camera_type_";
     invalid,
@@ -163,6 +186,8 @@ pub const CameraType = enum(c_uint) {
     max_enum,
 };
 
+/// The shape of a punctual light: parallel rays, a point, or a cone, whose two
+/// angles are in `Light`.
 pub const LightType = enum(c_uint) {
     pub const upstream_prefix = "cgltf_light_type_";
     invalid,
@@ -172,6 +197,9 @@ pub const LightType = enum(c_uint) {
     max_enum,
 };
 
+/// How the document frees a buffer's bytes: not at all, since they are a GLB's
+/// own or the caller's; through `FileOptions.release`; or through
+/// `MemoryOptions.free_func`.
 pub const DataFreeMethod = enum(c_uint) {
     pub const upstream_prefix = "cgltf_data_free_method_";
     none,
@@ -188,6 +216,8 @@ pub const Extras = extern struct {
     data: ?[*:0]u8,
 };
 
+/// An extension cgltf has no struct for, kept as its name and its JSON text.
+/// Both end in a NUL and are the document's.
 pub const Extension = extern struct {
     name: ?[*:0]u8,
     data: ?[*:0]u8,
@@ -210,6 +240,8 @@ pub const Buffer = extern struct {
     extensions: ?[*]Extension,
 };
 
+/// Which of meshoptimizer's codecs a compressed view was encoded with: vertex
+/// attributes, a triangle list's indices, or any other index sequence.
 pub const MeshoptCompressionMode = enum(c_uint) {
     pub const upstream_prefix = "cgltf_meshopt_compression_mode_";
     invalid,
@@ -219,6 +251,8 @@ pub const MeshoptCompressionMode = enum(c_uint) {
     max_enum,
 };
 
+/// What a decoded attribute still has to go through: octahedral normals,
+/// quaternions or floats with a shared exponent, each back to its plain form.
 pub const MeshoptCompressionFilter = enum(c_uint) {
     pub const upstream_prefix = "cgltf_meshopt_compression_filter_";
     none,
@@ -261,6 +295,9 @@ pub const BufferView = extern struct {
     extensions: ?[*]Extension,
 };
 
+/// The elements an accessor replaces over its base view, or over zeros where it
+/// has none: `count` ascending element indices in one view, and as many values
+/// in another. Set where `Accessor.is_sparse` is.
 pub const AccessorSparse = extern struct {
     count: Size,
     indices_buffer_view: ?*BufferView,
@@ -301,6 +338,8 @@ pub const Attribute = extern struct {
     data: ?*Accessor,
 };
 
+/// A picture's source: a `uri`, a file's or a data URI's, or a `buffer_view` with
+/// its `mime_type`. cgltf does not decode it.
 pub const Image = extern struct {
     name: ?[*:0]u8,
     uri: ?[*:0]u8,
@@ -336,6 +375,8 @@ pub const WrapMode = enum(c_uint) {
     _,
 };
 
+/// How a texture is filtered and what happens past its edges. An omitted wrap is
+/// `.repeat`; an omitted filter is `.undefined`, the renderer's choice.
 pub const Sampler = extern struct {
     name: ?[*:0]u8,
     mag_filter: FilterType,
@@ -380,6 +421,8 @@ pub const TextureView = extern struct {
     transform: TextureTransform,
 };
 
+/// glTF's own material model. Each texture is multiplied by its factor; one
+/// picture holds roughness in green and metalness in blue.
 pub const PbrMetallicRoughness = extern struct {
     base_color_texture: TextureView,
     metallic_roughness_texture: TextureView,
@@ -388,6 +431,9 @@ pub const PbrMetallicRoughness = extern struct {
     roughness_factor: Float,
 };
 
+/// The older material model of `KHR_materials_pbrSpecularGlossiness`: specular
+/// colour in place of metalness, glossiness (in the picture's alpha) in place of
+/// roughness.
 pub const PbrSpecularGlossiness = extern struct {
     diffuse_texture: TextureView,
     specular_glossiness_texture: TextureView,
@@ -396,6 +442,8 @@ pub const PbrSpecularGlossiness = extern struct {
     glossiness_factor: Float,
 };
 
+/// `KHR_materials_clearcoat`: a clear layer over the material, with a strength,
+/// a roughness and normals of its own.
 pub const Clearcoat = extern struct {
     clearcoat_texture: TextureView,
     clearcoat_roughness_texture: TextureView,
@@ -404,15 +452,21 @@ pub const Clearcoat = extern struct {
     clearcoat_roughness_factor: Float,
 };
 
+/// `KHR_materials_transmission`: the share of light that passes through a thin
+/// surface instead of being reflected diffusely.
 pub const Transmission = extern struct {
     transmission_texture: TextureView,
     transmission_factor: Float,
 };
 
+/// `KHR_materials_ior`: the index of refraction, 1.5 where the document gives
+/// none.
 pub const Ior = extern struct {
     ior: Float,
 };
 
+/// `KHR_materials_specular`: the strength and the colour of what a
+/// non-metal reflects.
 pub const Specular = extern struct {
     specular_texture: TextureView,
     specular_color_texture: TextureView,
@@ -420,6 +474,9 @@ pub const Specular = extern struct {
     specular_factor: Float,
 };
 
+/// `KHR_materials_volume`: what is inside a transmissive surface. The thickness
+/// is in the mesh's units, and white light has `attenuation_color` once it has
+/// gone `attenuation_distance`.
 pub const Volume = extern struct {
     thickness_texture: TextureView,
     thickness_factor: Float,
@@ -427,6 +484,8 @@ pub const Volume = extern struct {
     attenuation_distance: Float,
 };
 
+/// `KHR_materials_sheen`: the soft reflection of cloth at grazing angles, its
+/// colour and its roughness.
 pub const Sheen = extern struct {
     sheen_color_texture: TextureView,
     sheen_color_factor: [3]Float,
@@ -434,10 +493,14 @@ pub const Sheen = extern struct {
     sheen_roughness_factor: Float,
 };
 
+/// `KHR_materials_emissive_strength`: a multiplier over
+/// `Material.emissive_factor`, which alone goes no higher than 1.
 pub const EmissiveStrength = extern struct {
     emissive_strength: Float,
 };
 
+/// `KHR_materials_iridescence`: a thin film whose colour turns with the angle.
+/// Its thickness is in nanometres, between the two bounds as the texture says.
 pub const Iridescence = extern struct {
     iridescence_factor: Float,
     iridescence_texture: TextureView,
@@ -447,6 +510,8 @@ pub const Iridescence = extern struct {
     iridescence_thickness_texture: TextureView,
 };
 
+/// `KHR_materials_diffuse_transmission`: light scattered through a surface to its
+/// other side, as through a leaf or paper.
 pub const DiffuseTransmission = extern struct {
     diffuse_transmission_texture: TextureView,
     diffuse_transmission_factor: Float,
@@ -454,12 +519,16 @@ pub const DiffuseTransmission = extern struct {
     diffuse_transmission_color_texture: TextureView,
 };
 
+/// `KHR_materials_anisotropy`: a highlight stretched along one direction, as on
+/// brushed metal. The rotation is in radians, from the tangent.
 pub const Anisotropy = extern struct {
     anisotropy_strength: Float,
     anisotropy_rotation: Float,
     anisotropy_texture: TextureView,
 };
 
+/// `KHR_materials_dispersion`: how far refraction parts the colours, as 20 over
+/// the Abbe number; 0 is not at all.
 pub const Dispersion = extern struct {
     dispersion: Float,
 };
@@ -516,6 +585,8 @@ pub const MaterialMapping = extern struct {
     extras: Extras,
 };
 
+/// One shape a primitive can move towards: displacements to add to the base
+/// attributes, each scaled by the target's weight.
 pub const MorphTarget = extern struct {
     attributes: ?[*]Attribute,
     attributes_count: Size,
@@ -554,6 +625,8 @@ pub const Primitive = extern struct {
     extensions: ?[*]Extension,
 };
 
+/// The primitives drawn together, and the weights their morph targets have where
+/// a node gives none. `target_names` come from the mesh's extras.
 pub const Mesh = extern struct {
     name: ?[*:0]u8,
     primitives: ?[*]Primitive,
@@ -579,6 +652,8 @@ pub const Skin = extern struct {
     extensions: ?[*]Extension,
 };
 
+/// A perspective projection: `yfov` is the vertical angle in radians. With no
+/// aspect ratio the viewport's is used, and with no `zfar` there is no far plane.
 pub const CameraPerspective = extern struct {
     has_aspect_ratio: Bool32,
     aspect_ratio: Float,
@@ -589,6 +664,8 @@ pub const CameraPerspective = extern struct {
     extras: Extras,
 };
 
+/// A parallel projection: `xmag` and `ymag` are half the width and half the
+/// height of what is seen.
 pub const CameraOrthographic = extern struct {
     xmag: Float,
     ymag: Float,
@@ -604,6 +681,8 @@ pub const CameraData = extern union {
     orthographic: CameraOrthographic,
 };
 
+/// A projection. Where it stands is the node's that points to it; it looks along
+/// that node's -Z.
 pub const Camera = extern struct {
     name: ?[*:0]u8,
     type: CameraType,
@@ -653,6 +732,8 @@ pub const Node = extern struct {
     extensions: ?[*]Extension,
 };
 
+/// The root nodes drawn together. A document may hold several, and `Data.scene`
+/// is the one to show first.
 pub const Scene = extern struct {
     name: ?[*:0]u8,
     nodes: ?[*]*Node,
@@ -662,6 +743,8 @@ pub const Scene = extern struct {
     extensions: ?[*]Extension,
 };
 
+/// One curve: keyframe times in `input`, in seconds and ascending, and their
+/// values in `output`.
 pub const AnimationSampler = extern struct {
     input: ?*Accessor,
     output: ?*Accessor,
@@ -671,6 +754,7 @@ pub const AnimationSampler = extern struct {
     extensions: ?[*]Extension,
 };
 
+/// Which property of which node a sampler's curve drives.
 pub const AnimationChannel = extern struct {
     sampler: ?*AnimationSampler,
     target_node: ?*Node,
@@ -680,6 +764,7 @@ pub const AnimationChannel = extern struct {
     extensions: ?[*]Extension,
 };
 
+/// Curves played together, and what each one drives.
 pub const Animation = extern struct {
     name: ?[*:0]u8,
     samplers: ?[*]AnimationSampler,
@@ -697,6 +782,8 @@ pub const MaterialVariant = extern struct {
     extras: Extras,
 };
 
+/// What the document says of itself: who made it, with what, and which glTF
+/// version it is written in.
 pub const Asset = extern struct {
     copyright: ?[*:0]u8,
     generator: ?[*:0]u8,

@@ -15,7 +15,11 @@ const failure_ = @import("failure.zig");
 const extensions = @import("extensions.zig");
 const values = @import("values.zig");
 
+/// How much of a written file a power cut may not take, airlock's `Level`:
+/// `.none` syncs nothing, `.data` the contents and the name.
 pub const Level = airlock.Level;
+/// What the file system did of the `Level` it was asked for, airlock's
+/// `Reached`: less than asked where it refuses a sync.
 pub const Reached = airlock.Reached;
 
 /// What `writeAlloc` refuses with.
