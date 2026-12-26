@@ -104,9 +104,8 @@ fn onlyInBin(data: *const t.Data) bool {
 
 /// The bytes upstream writes as the bin chunk: `data.bin`, or none.
 fn binChunk(data: *const t.Data) []const u8 {
-    const bin = data.bin orelse return &.{};
     // cgltf_write_file writes `bin_size` bytes from `bin` too; the document promises that many
-    return span.of(u8, @ptrCast(bin), data.bin_size);
+    return span.bytes(data.bin, data.bin_size);
 }
 
 const glb_magic: u32 = 0x46546C67; // "glTF"

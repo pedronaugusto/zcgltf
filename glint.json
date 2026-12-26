@@ -1,4 +1,9 @@
 {
+  "profile": "strict",
+  "rules": [
+    { "id": "A004", "level": "gate" },
+    { "id": "P003", "level": "gate" }
+  ],
   "seams": [
     { "module": "src/c/", "rules": ["P007"], "reason": "the C boundary: every extern cgltf and src/cgltf_impl.h declare, each held to its header at compile time by src/testing/abi.zig" },
     { "file": "src/span.zig", "rules": ["P007"], "reason": "the one place a pointer and count from cgltf become a slice" },

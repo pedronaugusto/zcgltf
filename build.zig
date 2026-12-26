@@ -50,10 +50,12 @@ fn library(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.O
 }
 
 /// What `src/` imports: the packages it is built on, and `zcgltf_options`,
-/// which carries build.zig.zon's version so `version()` holds no literal.
+/// which carries build.zig.zon's version so `version()` holds no literal. The
+/// value is named for the package: Zig names the generated file by its bytes,
+/// and two packages at one version would otherwise share it.
 fn moduleImports(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize) []const std.Build.Module.Import {
     const options = b.addOptions();
-    options.addOption([]const u8, "version", @import("build.zig.zon").version);
+    options.addOption([]const u8, "zcgltf_version", @import("build.zig.zon").version);
     return b.allocator.dupe(std.Build.Module.Import, &.{
         .{ .name = "zcgltf_options", .module = options.createModule() },
         .{ .name = "aegis", .module = b.dependency("aegis", .{ .target = target, .optimize = optimize }).module("aegis") },
@@ -165,6 +167,11 @@ pub fn dev(b: *std.Build, tools: type) void {
     //=====================================================================
 
     for (checks) |c| withAegis(p, preflight.addCheck(b, p, c.name, c.source));
+    // The build a consumer gets, fetching nothing.
+    preflight.addConsumerCheck(b, p, .{
+        .package = "zcgltf",
+        .program = p.path("ci/consumer.zig"),
+    });
     // zcgltf runs no threads of its own; its fuzz properties are in
     // src/testing/fuzz.zig.
     preflight.addCi(b, p, .{
@@ -177,11 +184,6 @@ pub fn dev(b: *std.Build, tools: type) void {
             .target = target,
             .optimize = optimize,
         },
-    });
-    // The build a consumer gets, fetching nothing.
-    preflight.addConsumerCheck(b, p, .{
-        .package = "zcgltf",
-        .program = p.path("ci/consumer.zig"),
     });
 }
 
@@ -215,7 +217,7 @@ const example_sources = [_][]const u8{
 };
 
 /// The repository checks: each is built, its tests run, then it runs over the
-/// tree from the repository root. ci/preflight.json runs each as an extra check.
+/// tree from the repository root. ci/preflight.json names each under `checks`.
 const checks = [_]struct { name: []const u8, source: []const u8 }{
     .{ .name = "check-comments", .source = "ci/comments.zig" },
     .{ .name = "check-coverage", .source = "ci/coverage.zig" },

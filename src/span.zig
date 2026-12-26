@@ -8,6 +8,11 @@ pub fn of(comptime T: type, items: ?[*]const T, count: usize) []const T {
     return if (items) |many| many[0..count] else &.{};
 }
 
+/// The `count` bytes at `ptr`, which cgltf only reads, or none for a null.
+pub fn bytes(ptr: ?*const anyopaque, count: usize) []const u8 {
+    return of(u8, @ptrCast(ptr), count);
+}
+
 /// The `count` bytes of a block cgltf allocated and handed over.
 pub fn block(ptr: *anyopaque, count: usize) []u8 {
     return @as([*]u8, @ptrCast(ptr))[0..count];
@@ -19,7 +24,13 @@ test of {
     try std.testing.expectEqual(@as(usize, 0), of(u32, null, 3).len);
 }
 
+test bytes {
+    const held = [_]u8{ 1, 2, 3 };
+    try std.testing.expectEqualSlices(u8, held[0..2], bytes(&held, 2));
+    try std.testing.expectEqual(@as(usize, 0), bytes(null, 3).len);
+}
+
 test block {
-    var bytes = [_]u8{ 1, 2, 3 };
-    try std.testing.expectEqualSlices(u8, bytes[0..2], block(&bytes, 2));
+    var held = [_]u8{ 1, 2, 3 };
+    try std.testing.expectEqualSlices(u8, held[0..2], block(&held, 2));
 }

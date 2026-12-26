@@ -1,10 +1,18 @@
 {
-  "site": {"description": "Bindings for cgltf, the glTF 2.0 parser and writer: every function, layouts checked at compile time", "category": "graphics", "license": "MIT"},
+  "site": {
+    "description": "Bindings for cgltf, the glTF 2.0 parser and writer: every function, layouts checked at compile time",
+    "category": "graphics",
+    "license": "MIT"
+  },
   "policy": "family",
-  "sources": ["src"],
-  "test_roots": ["src/tests.zig"],
-  "test_dependencies": ["shakedown", "airlock.testing", "cgltf_h"],
-  "binary": ["patches/**"],
+  "test_dependencies": [
+    "shakedown",
+    "airlock.testing",
+    "cgltf_h"
+  ],
+  "binary": [
+    "patches/**"
+  ],
   "shipped": {
     "patches": "the patches over cgltf, which build() applies to the upstream it compiles",
     "THIRD-PARTY-NOTICES.txt": "the notices a program that links the library has to carry, for whoever ships one"
@@ -17,20 +25,16 @@
     }
   },
   "fuzz": {
-    "parsers": ["loadBufferBase64", "loadBuffers", "parse", "parseFile"]
-  },
-  "extra_checks": [
-    ["zig", "build", "check-consumer"],
-    ["zig", "build", "check-comments"],
-    ["zig", "build", "check-coverage"],
-    ["zig", "build", "check-ignored"]
-  ],
-  "glint": {
-    "rules": [
-      {"id": "P003", "level": "gate"},
-      {"id": "Z026", "level": "gate"},
-      {"id": "A001", "level": "gate"},
-      {"id": "A004", "level": "gate"}
+    "parsers": [
+      "loadBufferBase64",
+      "loadBuffers",
+      "parse",
+      "parseFile"
     ]
-  }
+  },
+  "checks": [
+    "check-comments",
+    "check-coverage",
+    "check-ignored"
+  ]
 }

@@ -448,7 +448,7 @@ end against a released zcgltf.
 ## Testing
 
 `bay test` runs preflight's gate: formatting, the layer map, glint with the
-rules `ci/preflight.json` gates (aegis's A001 and A004 among them), the
+rules of the strict profile in `glint.json` (aegis's A001 and A004 among them), the
 documentation region, test imports, package paths, the version and the
 changelog, the checks in `ci/`, a consumer build with fetching off, then the
 suite twice,

@@ -7,10 +7,29 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 
 ## [Unreleased]
 
+### Breaking
+
+- `Failure`, `Refusals`, `Input` and `Index` are aegis 0.6.0's types, and
+  `Level` and `Reached` airlock 0.9.0's; their members are what they were. A
+  program that hands these to aegis or airlock itself pins the same versions
+  of them.
+
 ### Changed
 
+- Pins aegis 0.6.0, airlock 0.9.0 and retrofit 0.2.0.
 - Every public name has a doc comment.
 - The README's example is a whole program, and prints what it read.
+- The options module names the version `zcgltf_version`. Zig names a generated
+  file by its bytes, so two packages at one version shared one, and a build
+  with both was refused: a file belongs to one module.
+- Development on preflight 0.25.1 and shakedown 0.10.0.
+
+### Fixed
+
+- `writeFile`, by airlock 0.9.0: the file beside the destination is never open
+  to more than the file it replaces, and a destination at a drive's root on
+  Windows (`C:\model.gltf`) is written there, where it was written to the
+  drive's current directory.
 
 ## [0.3.0] - 2026-12-25
 

@@ -166,7 +166,7 @@ pub const Reached = writer_area.Reached;
 /// The package version, from `build.zig.zon` — the version's one home —
 /// carried through the `zcgltf_options` module by `build.zig`.
 pub fn version() []const u8 {
-    return @import("zcgltf_options").version;
+    return @import("zcgltf_options").zcgltf_version;
 }
 
 test version {
