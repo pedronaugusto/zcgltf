@@ -49,7 +49,7 @@ pub fn main(init: std.process.Init) !void {
 Requires Zig 0.17.1 and libc:
 
 ```sh
-zig fetch --save git+https://github.com/pedronaugusto/zcgltf#main
+zig fetch --save git+https://github.com/pedronaugusto/zcgltf?ref=v0.4.0
 ```
 
 Then in `build.zig`:

@@ -7,6 +7,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-26
+
 ### Breaking
 
 - `Failure`, `Refusals`, `Input` and `Index` are aegis 0.6.0's types, and
@@ -447,7 +449,8 @@ or write memory that was not its own. Each of these is in the 0.2.0 tag:
   also opens paths outside the ANSI code page on Windows and sizes files over
   2 GiB.
 
-[Unreleased]: https://github.com/pedronaugusto/zcgltf/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/pedronaugusto/zcgltf/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/pedronaugusto/zcgltf/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/pedronaugusto/zcgltf/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/pedronaugusto/zcgltf/compare/v0.1.2...v0.2.0
 [0.1.2]: https://github.com/pedronaugusto/zcgltf/compare/v0.1.1...v0.1.2
