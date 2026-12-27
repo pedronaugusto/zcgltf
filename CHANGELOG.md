@@ -7,6 +7,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 
 ## [Unreleased]
 
+### Fixed
+
+- A build with `--fuzz` that compiles zcgltf in two configurations at once no
+  longer loses cgltf's patched sources under the compiler (`file_open
+  FileNotFound`): retrofit 0.2.1 puts each file in place whole, where 0.2.0
+  emptied the directory first.
+
+### Changed
+
+- Pins retrofit 0.2.1. Development on preflight 0.26.0.
+
 ## [0.4.0] - 2026-12-26
 
 ### Breaking
