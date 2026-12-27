@@ -7,6 +7,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-27
+
 ### Fixed
 
 - A build with `--fuzz` that compiles zcgltf in two configurations at once no
